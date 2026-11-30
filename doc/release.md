@@ -1,6 +1,6 @@
 # リリースの手順
 
-> 状態: 完了 | 更新: 2026-11-11 | 版の番号の上げ方、タグで動くリリースの CI (Web Installer のファーム 5 つと Linux の .deb)、漢字変換の辞書の添付 (手元)、Web Studio・Web Console・副次の置き場の更新、公開の確認。3.0.0 (2026-11-07) の時点の手順
+> 状態: 完了 | 更新: 2026-11-30 | 版の番号の上げ方、タグで動くリリースの CI (Web Installer のファーム 5 つと Linux の .deb)、漢字変換の辞書の添付 (手元)、Web Studio・Web Console・副次の置き場の更新、公開の確認。3.0.0 (2026-11-07) の時点の手順。3.1.1 (2026-11-28) で、直しだけの版の扱い・回帰の範囲の選び方・リリースノートの書き方を足した
 
 Family mruby のリリースは、3 つのリポジトリ (直下の family-mruby・fmruby-core・
 fmruby-graphics-audio) にタグを打ち、直下のタグで CI を動かして公開する。
@@ -23,8 +23,13 @@ fmruby-graphics-audio) にタグを打ち、直下のタグで CI を動かし�
 
 ## 1. 準備
 
-1. develop で `rake regress:full` を流す (34〜47 分)。実機は `rake regress:boot`
-   と `rake regress:checkpoint BOARD=<端末>` (fmruby-core/doc/regression/usage.md)。
+1. **回帰を、変わったものに合わせて選ぶ** (fmruby-core/doc/regression/usage.md)。
+   - 機能を足した版 (x.y.0): develop で `rake regress:full` (34〜47 分)。実機は `rake regress:boot`
+     と `rake regress:checkpoint BOARD=<端末>`。
+   - 直しだけの版で、変わったのが ESP32 のコードだけ (sim・ブラウザ版・ネイティブ版の経路を通らない) なら、
+     `rake regress` と、4 の全部の端末のビルドで足りる (3.1.1 はこれ。regress:full の大部分は変わったコードを通らない)。
+     直した所を実機で確かめる (直した端末の焼き直しと、その操作)。
+   - 迷ったら regress:full。
 2. **版の番号を上げる** (3 つのリポジトリ):
    - fmruby-core `components/fmrb_common/include/fmrb.h`: `FMRB_OS_VERSION`、
      `FMRB_GA_VERSION`、`FMRB_LINK_VERSION`
@@ -36,12 +41,19 @@ fmruby-graphics-audio) にタグを打ち、直下のタグで CI を動かし�
      書き直しが必須になる。
    - 直下の `.repos`: 2 つのサブリポジトリの `version:` を新しい版にする
      (CI と `rake fetch` が読むのは `.repos`。`repos.yaml` は別物で効かない)。
+   - **直しだけの版で GA を変えていないとき** (3.1.1): GA の版 (`FMRB_GA_FW_VERSION`、core の
+     `FMRB_GA_VERSION`) と link の番号は**上げない**。GA のリポジトリには何も足さず、新しい版のタグを、前の版と
+     **同じコミット** (origin/main) に打つ (`.repos` の version が CI の取りに行くタグなので、タグは要る)。
+     WROVER の書き直しは要らない (ノートにそう書く)。
 3. fmruby-core の `.env` の `FMRB_HW_TARGET` を `NARYAv3` にする (リリースの CI の
    最初のビルドがこれを読む。続くビルドは CI が `.github/scripts/select-core-target.sh`
    で書き換える)。
 4. 手元で CI と同じ順にビルドして確かめる: fmruby-core で `rake clean_all` →
-   `rake build:esp32` (NARYAv3)、`.env` を TAB5 にして同じく、graphics-audio で
-   `rake build:esp32`。
+   `rake build:esp32` (NARYAv3)、`.env` を TAB5 にして同じく (どちらも `FMRB_RELEASE=1` を付けると
+   リリースのビルドになる)、graphics-audio で `rake build:esp32`。
+   - graphics-audio の storage の像は、`flash/` を `build/storage_root` に写して sim の書いたもの
+     (`cache/` の中身・`home/`・`etc/audio_output_linux.txt`) を除いてから作る (e75c2c4、2026-11-28)。
+     これより前は、手元の sim のキャッシュが像に入って溢れ (`LFS_ERR_NOSPC`)、3.1.0 と 3.1.1 で手元のビルドだけ落ちた。
 5. 各リポジトリで develop を main へ早送りし、develop と main を push する。
    fmruby-core の develop の CI (build.yml) が緑になるのを待つ。
 6. **Web Installer のページ** (family-mruby-installer の `index.html`、
@@ -89,7 +101,8 @@ gh release upload <ver> <作業の場所>/dict/fmrb_kanji.dic <作業の場所>/
 
 - `kanji:place` が出す sha256 (辞書 2 つ) を控え、リリースノートに 1 行足す
   (`gh release view <ver> --json body -q .body` で今の本文を取り、行を足して
-  `gh release edit <ver> --notes-file <ファイル>`)。足す行の例:
+  `gh release edit <ver> --notes-file <ファイル>`)。**`--notes-file` は本文を丸ごと置き換える**ので、
+  CI が書いた先頭の 1 行 (Web Installer と `.deb` の案内) を必ず残す (3.1.1 で一度消した)。足す行の例:
 
   ```
   Kanji conversion (ESP32 machines): put fmrb_kanji.dic and fmrb_kanji_LICENSE.txt in /dict/ on the SD card (/sd/dict/) and restart. fmrb_kanji_4m.dic is a larger dictionary (4 MB): rename it to fmrb_kanji.dic to use it instead. The guide is /usr/share/doc/kanji.md on the machine. fmrb_kanji.dic sha256 <控えた値>, fmrb_kanji_4m.dic sha256 <控えた値>.
@@ -136,6 +149,18 @@ rake ti:site FMRB_SITE_DIR=<family-mruby.github.io の checkout>
   作り直しは sig を直したまとまりごとに 1 回でよい。
 - サイトに出さないクラスは fmruby-core の `tools/ti/site_exclude.yml`、領域の分け方と話題のページとの対応は
   `tools/ti/gen_site.rb` (`AREAS`・`GUIDES`)。書き方は fmruby-core の doc/reference/sig_writing_and_coverage.md。
+
+## リリースノートの書き方
+
+GitHub のリリースの本文と、サイトの `docs/releases.md`・`releases.ja.md` の節。
+
+- **短く**: 直しは 1 件 1 行で、何が直ったかだけを書く (原因や仕組みは書かない。それはコミットと文書に残っている)。
+  例: 「The Tab5 restarted when a button in the Wi-Fi window was pressed.」
+- 機能を足した版は、Highlights (何ができるようになったか) と Fixes (選んだもの) と Before you update。
+  直しだけの版は Fixes と Before you update だけ (2.0.1・3.1.1 の節が見本)。
+- **Before you update** には、flash の割り付けが変わったか、WROVER の書き直しが要るか (GA の版が変わったか) を必ず書く。
+- サイトの節は 2〜3 文に縮める (日本語の節も同じ中身で)。
+- 実在の値 (ドメイン・端末のノード名・人の名前) は書かない。
 
 ## 4. 確かめる
 
