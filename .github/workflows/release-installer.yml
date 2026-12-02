@@ -110,8 +110,8 @@ jobs:
 
       # The target is given in the environment, which wins over the settings
       # files (config/build.env, or .env up to 3.1.1). The Rakefile adds each
-      # board's build defaults (Asterism, the mini configuration of the
-      # headless boards) from the target.
+      # board's build defaults (Asterism, the NARYAv3's Spinel desktop, the
+      # mini configuration of the headless boards) from the target.
       - name: Build fmruby-core (ESP32-S3 / Retro)
         working-directory: fmruby-core
         env:
