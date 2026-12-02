@@ -280,7 +280,7 @@ FLASH = MCP::Tool.define(
       - "wifi": a development build on WiFi; the backup and the write-back
         go over WiFi.
       - "serial": over the board's serial console (firmware 3.2.0 or later,
-        `rake flash:keep_home_serial`, fmruby-core doc/serial_fs); no WiFi
+        `rake flash:keep_home_serial`, fmruby-core doc/archive/serial_fs); no WiFi
         needed, every file reachable. A board kept on the USB host PC does
         it there and no copy of the keys stays on that PC. Firmware older
         than 3.2.0 does not answer (exit 3 in the output): app_only-flash
@@ -453,7 +453,7 @@ def flash_keeping_home(keep_home:, app_sync:, app_only:, ip:, prune: false, via:
 end
 
 # keep_home over the serial console (rake flash:keep_home_serial, fmruby-core
-# doc/serial_fs) with the flash tool's port handling: this PC's port with the
+# doc/archive/serial_fs) with the flash tool's port handling: this PC's port with the
 # capture paused, or the board on the USB host PC, where the serial tool runs.
 FLASH_KEEP_SERIAL_TIMEOUT = 1800
 

@@ -239,7 +239,7 @@ module FmrbMcp
     end
 
     # rake_target: another flash task in place of flash / flash:app (the
-    # serial keep_home, rake flash:keep_home_serial: fmruby-core doc/serial_fs),
+    # serial keep_home, rake flash:keep_home_serial: fmruby-core doc/archive/serial_fs),
     # with this port (PORT=) or this board on the USB host PC (BUSID=).
     def flash(app_only: false, rake_target: nil, timeout: FLASH_TIMEOUT)
       notes = []
