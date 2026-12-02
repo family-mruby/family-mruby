@@ -24,7 +24,7 @@
 #   pull   <path> <local_dir>      a tree
 #   push   <local_dir> <path>      a tree
 #   backup [dir] [--machine m] [--mac xxxxxx]
-#   restore <dir> [--force]
+#   restore <dir> [--force] [--no-reboot]
 #   reboot
 #
 # backup copies the board's /home into dir/home (default
@@ -34,7 +34,9 @@
 # Run it again on the same dir to finish an interrupted one (what is there and
 # matches the board's MD5 is kept). restore writes dir/home back: directories
 # first, then the files that differ, and lists what the board has in /home that
-# the backup does not, without deleting it. No file's contents are printed.
+# the backup does not, without deleting it; then it restarts the board, since
+# what is running keeps its old copy of /home's settings and would write it
+# back (--no-reboot leaves it running). No file's contents are printed.
 #
 # The port: -p, else $FMRB_SERIAL_PORT, else fmruby-core/.serial_port (rake
 # check-port), else /dev/ttyUSB0. Opening the port restarts the board on the
@@ -739,6 +741,7 @@ module FmrbSerialCli
     wait = (option(args, "--wait") || "60").to_f
     settle = (option(args, "--settle") || "0").to_f
     force = args.delete("--force")
+    no_reboot = args.delete("--no-reboot")
     cmd = args.shift or abort usage
     own_port = port.nil?
     port ||= FmrbSerialPort.new(path: path || default_port)
@@ -814,6 +817,17 @@ module FmrbSerialCli
       unless r[:extra].empty?
         puts "on the board but not in the backup (left as they are):"
         r[:extra].each { |x| puts "  #{x}" }
+      end
+      # The running system keeps what it read from /home (the desktop's
+      # icons, the WiFi settings, the keys) and would write its old copy
+      # back over the restored files: restart it so it reads them again.
+      if no_reboot
+        puts "not rebooting (--no-reboot): restart the board before using it, or what is running " \
+             "may write its old settings over the restored /home"
+      else
+        fs.reboot
+        puts "rebooting the board so it reads the restored /home"
+        return 0
       end
     when "reboot"
       fs.reboot

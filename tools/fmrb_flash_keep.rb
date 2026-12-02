@@ -62,7 +62,7 @@ module FmrbFlashKeep
 
   def serial_hint(dir)
     "Write it back over serial instead (the firmware is already written): " \
-      "`ruby tools/fmrb_serial_fs.rb restore #{dir}`, then `ruby tools/fmrb_serial_fs.rb reboot` " \
+      "`ruby tools/fmrb_serial_fs.rb restore #{dir}` (it restarts the board) " \
       "(firmware 3.2.0 or later). Older firmware: in fmruby-core, " \
       "`rake flash:keep_home_serial READ_FLASH=1 BACKUP=#{dir} STORAGE_ONLY=1`."
   end
