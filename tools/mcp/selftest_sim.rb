@@ -241,8 +241,8 @@ Dir.mktmpdir("fmrb-mcp-sim") do |dir|
   line, res = req.call("tools/list")
   raw << line
   listed = res.dig("result", "tools").map { |t| t["name"] }.sort
-  check("all twenty-eight tools are registered") do
-    want = %w[flash native_app native_down native_input native_screenshot native_up
+  check("all twenty-nine tools are registered") do
+    want = %w[board_power flash native_app native_down native_input native_screenshot native_up
               serial_log serial_start serial_stop
               sim_app sim_audio sim_down sim_input sim_screenshot sim_up
               tab5_app tab5_audio tab5_fs tab5_input tab5_ip tab5_screenshot
