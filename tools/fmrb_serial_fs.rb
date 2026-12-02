@@ -37,10 +37,12 @@
 # the backup does not, without deleting it. No file's contents are printed.
 #
 # The port: -p, else $FMRB_SERIAL_PORT, else fmruby-core/.serial_port (rake
-# check-port), else /dev/ttyUSB0. It is opened without pulsing DTR/RTS, so the
-# board is not reset (a Tab5 resets on any open of its USB port; the tool then
-# just waits for it to boot: --wait, 60 s by default). Only one program may
-# hold the port: stop a serial capture first.
+# check-port), else /dev/ttyUSB0. Opening the port restarts the board on the
+# NARYA v3's S3 and on a Tab5 (the tty raises DTR/RTS; the tool lowers them
+# together right away so it boots normally), so the tool says hello until the
+# board is up: --wait, 60 s by default. When none answers it says what it saw
+# (nothing, download mode, a boot loop, or a firmware that only logs). Only
+# one program may hold the port: stop a serial capture first.
 #
 # Speed: the board's console runs at 115200. With --baud auto (the default)
 # the tool asks for 921600, then 460800, then 230400, and keeps the first one
@@ -108,13 +110,6 @@ class FmrbSerialPort
       @io = File.open(path, File::RDWR | File::NOCTTY | File::NONBLOCK)
       @io.binmode
       @tty = true
-      # Lower DTR and RTS together, as a serial capture holds them: on the
-      # auto-reset circuit of an ESP32 board that changes nothing.
-      begin
-        @io.ioctl(TIOCMBIC, [TIOCM_DTR_RTS].pack("i"))
-      rescue SystemCallError
-        nil
-      end
       stty(baud)
     end
   end
@@ -170,10 +165,25 @@ class FmrbSerialPort
 
   private
 
+  # The speed and raw mode, then DTR and RTS lowered. Opening a tty raises
+  # both, and on the ESP32 boards' auto-reset circuit (EN and IO0 on RTS and
+  # DTR) that holds or resets the chip: the NARYA v3's S3 restarts when the
+  # port is opened, like a Tab5, and the tool waits for it to boot. Both are
+  # lowered in one ioctl, so the chip never sees IO0 low as EN rises (that
+  # would be download mode), and again after every stty, since a driver may
+  # raise them on a change of speed. -hupcl keeps them low at close.
   def stty(baud)
     ok = system("stty", baud.to_s, "raw", "-echo", "-hupcl", "clocal", "cs8", "-cstopb", "-parenb",
                 "-crtscts", "-ixon", "-ixoff", in: @io)
     raise IOError, "stty could not set #{baud} on the port" unless ok
+
+    lower_lines
+  end
+
+  def lower_lines
+    @io.ioctl(TIOCMBIC, [TIOCM_DTR_RTS].pack("i"))
+  rescue SystemCallError => e
+    warn "serial: could not lower DTR/RTS (#{e.message}); the board may be held in reset"
   end
 end
 
@@ -199,6 +209,10 @@ class FmrbSerialFs
     @seq = 0
     @read_chunk = READ_MAX
     @info = nil
+    @other_lines = 0
+    @other_last = nil
+    @other_error = nil
+    @boots = 0
   end
 
   # Say hello until the board answers (it may be booting).
@@ -214,8 +228,21 @@ class FmrbSerialFs
       @info = fields[2..].to_h { |kv| kv.split("=", 2) }
       return @info
     end
-    raise NoBoard, "no board answered on the port within #{timeout} s " \
-                   "(old firmware without files over serial, another program holding the port, or the wrong port)"
+    raise NoBoard, "no board answered on the port within #{timeout} s; #{heard}"
+  end
+
+  # What came on the port while no answer did, to tell the cases apart.
+  def heard
+    if @other_lines.zero?
+      "the port was silent (a board held in reset, not powered, or the wrong port)"
+    elsif @other_last.to_s.match?(/waiting for download|DOWNLOAD/)
+      "the board is in download mode (#{@other_lines} lines; last: #{@other_last.inspect[0, 160]})"
+    elsif @boots > 1
+      "the board restarted #{@boots} times (a boot loop; last error: #{@other_error.inspect[0, 160]})"
+    else
+      "it printed #{@other_lines} other lines (firmware older than 3.2.0 has no files over serial; " \
+        "last: #{@other_last.inspect[0, 160]})"
+    end
   end
 
   # Ask for a faster line; keep the first speed a ping gets through at.
@@ -437,7 +464,12 @@ class FmrbSerialFs
         rescue ArgumentError
           next # spoiled; the payload's CRC turns the answer down
         end
-      elsif line.start_with?("@FS ")
+      elsif !line.start_with?("@FS ")
+        @other_lines += 1
+        @other_last = line unless line.strip.empty?
+        @boots += 1 if line.start_with?("ESP-ROM:")
+        @other_error = line if line.match?(/\AE \(\d+\)|Guru Meditation|abort\(\)/)
+      else
         body = FmrbSerialCodec.checked(line)
         # Our answer, spoiled: ask again now rather than at the deadline.
         return nil if body.nil? && line.start_with?("@FS #{tag} ")
