@@ -151,6 +151,16 @@ Dir.mktmpdir("fmrb-mcp-selftest") do |dir|
     [bad.empty?, bad.inspect]
   end
 
+  check("flash offers keep_home over WiFi or the serial line") do
+    flash = server.request("tools/list").dig("result", "tools").find { |t| t["name"] == "flash" }
+    via = flash.dig("inputSchema", "properties", "keep_home_via")
+    [via && via["enum"] == %w[auto wifi serial], via.inspect]
+  end
+  resp = server.call_tool("flash", { keep_home: true, keep_home_via: "usb" })
+  check("an unknown keep_home_via is refused, nothing flashed") do
+    [resp["error"] || resp.dig("result", "isError") == true, resp.inspect[0, 300]]
+  end
+
   puts "2. serial_log with nothing captured"
   payload, is_error = tool_payload(server.call_tool("serial_log"))
   check("does not error") { [!is_error, payload.inspect] }

@@ -238,10 +238,13 @@ module FmrbMcp
       }
     end
 
-    def flash(app_only: false)
+    # rake_target: another flash task in place of flash / flash:app (the
+    # serial keep_home, rake flash:keep_home_serial: fmruby-core doc/serial_fs),
+    # with this port (PORT=) or this board on the USB host PC (BUSID=).
+    def flash(app_only: false, rake_target: nil, timeout: FLASH_TIMEOUT)
       notes = []
       if !running? && (busid = remote_busid(nil, notes))
-        return remote_flash(busid, app_only, notes)
+        return remote_flash(busid, app_only, notes, rake_target: rake_target, timeout: timeout)
       end
       was_running = running?
       port = @lock_port || resolve_port(nil, notes)
@@ -264,9 +267,10 @@ module FmrbMcp
       end
 
       env = { "FLASH_BAUD" => FLASH_BAUD.to_s }
-      rake_target = app_only ? "flash:app" : "flash"
+      env["PORT"] = port if rake_target
+      rake_target ||= app_only ? "flash:app" : "flash"
       notes << "app partition only: the storage image (and /home) is untouched" if app_only
-      result = run(env, ["rake", rake_target], chdir: core_dir, timeout: FLASH_TIMEOUT)
+      result = run(env, ["rake", rake_target], chdir: core_dir, timeout: timeout)
       output = clamp(result[:output])
 
       diagnosis = []
@@ -277,7 +281,7 @@ module FmrbMcp
                        "Close it and retry."
         end
         if result[:timed_out]
-          diagnosis << "flash timed out after #{FLASH_TIMEOUT}s and was killed. " \
+          diagnosis << "flash timed out after #{timeout}s and was killed. " \
                        "The docker container it started may still be running, and " \
                        "the app partition may be half written -- reflash before " \
                        "trusting the board."
@@ -364,6 +368,12 @@ module FmrbMcp
         reset_on_start: m["reset"], started_at: m["started_at"],
         log: archive_log, live_log: current_log,
         expires_at: expiry(m["started_at"]) }
+    end
+
+    # The board on the USB host PC this server would flash (local mode there,
+    # the build's chip), or nil: this PC's port.
+    def usb_host_board
+      running? ? nil : remote_busid(nil, [])
     end
 
     private
@@ -661,7 +671,7 @@ module FmrbMcp
         log: File.join(remote_mirror(busid), "capture.log") }
     end
 
-    def remote_flash(busid, app_only, notes)
+    def remote_flash(busid, app_only, notes, rake_target: nil, timeout: FLASH_TIMEOUT)
       lock = Lock.new(@state_dir, "usbhost-#{busid}")
       was_running = remote_status(busid)["running"]
       notes << "board #{busid} is kept on the USB host PC: flashed there (921600, falling back to 460800 " \
@@ -669,12 +679,12 @@ module FmrbMcp
       notes << "app partition only: the storage image (and /home) is untouched" if app_only
       result = nil
       lock.hold("the board #{busid} on the USB host") do
-        result = run({ "BUSID" => busid }, ["rake", app_only ? "flash:app" : "flash"],
-                     chdir: core_dir, timeout: FLASH_TIMEOUT)
+        result = run({ "BUSID" => busid }, ["rake", rake_target || (app_only ? "flash:app" : "flash")],
+                     chdir: core_dir, timeout: timeout)
       end
       diagnosis = []
       if result[:timed_out]
-        diagnosis << "flash timed out after #{FLASH_TIMEOUT}s and was killed; esptool on the USB host may " \
+        diagnosis << "flash timed out after #{timeout}s and was killed; esptool on the USB host may " \
                      "still be running and the app partition may be half written -- reflash before trusting the board."
       end
       boot = nil

@@ -272,15 +272,25 @@ FLASH = MCP::Tool.define(
     the device keeps the OLD files with no warning. When in doubt about
     whether storage content changed, do a full flash.
 
-    keep_home: true is the full flash that keeps the board's /home (a
-    development build on the board, on WiFi): /home is backed up over WiFi
-    with its keys into ~/asterism_keys/devices/<machine>-<MAC>/home_backup_<time>/,
-    the board is flashed, and once it is back on WiFi /home is written back
-    and the board rebooted. It refuses before flashing when the new image's
-    /etc/wifi.toml would not bring WiFi up (then use `rake flash:keep_home_serial`
-    in fmruby-core); if the board does not come back, the result says where
-    the backup is and what to run. No confirmation needed: nothing of the
-    user's is lost. Slower than app_sync (the whole 16 MB is written).
+    keep_home: true is the full flash that keeps the board's /home: /home is
+    backed up with its keys into
+    ~/asterism_keys/devices/<machine>-<MAC>/home_backup_<time>/, the board
+    is flashed, /home is written back and the board rebooted. Two ways
+    (keep_home_via):
+      - "wifi": a development build on WiFi; the backup and the write-back
+        go over WiFi.
+      - "serial": over the board's serial console (firmware 3.2.0 or later,
+        `rake flash:keep_home_serial`, fmruby-core doc/serial_fs); no WiFi
+        needed, every file reachable. A board kept on the USB host PC does
+        it there and no copy of the keys stays on that PC. Firmware older
+        than 3.2.0 does not answer (exit 3 in the output): app_only-flash
+        the new firmware first, then keep_home.
+      - "auto" (default): serial when the board is kept on the USB host PC,
+        when no board answers on WiFi, or when the new image's
+        /etc/wifi.toml would not bring WiFi up; WiFi otherwise.
+    If the board does not come back, the result says where the backup is
+    and what to run. No confirmation needed: nothing of the user's is lost.
+    Slower than app_sync (the whole 16 MB is written).
 
     app_sync: true is the fastest way to bring a board fully up to date: the
     app partition only, then whatever differs between the build's storage tree
@@ -349,6 +359,9 @@ FLASH = MCP::Tool.define(
                    description: "full flash keeping /home: WiFi backup, flash, write back, reboot (default false)" },
       app_sync: { type: "boolean",
                   description: "app partition, then the storage files that differ over WiFi; /home untouched (default false)" },
+      keep_home_via: { type: "string", enum: %w[auto wifi serial],
+                       description: "with keep_home: how /home travels (default auto: serial for a board on the " \
+                                    "USB host PC or without WiFi, else WiFi)" },
       ip: { type: "string", description: "the board's address for keep_home / app_sync (default: resolved)" },
       prune: { type: "boolean",
                description: "with app_sync: delete the system's files the build no longer has (left over " \
@@ -358,10 +371,12 @@ FLASH = MCP::Tool.define(
     },
     required: [],
   },
-) do |app_only: false, keep_home: false, app_sync: false, ip: nil, prune: false, server_context: nil, **_extra|
+) do |app_only: false, keep_home: false, app_sync: false, ip: nil, prune: false, keep_home_via: "auto",
+       server_context: nil, **_extra|
   respond do
     if keep_home || app_sync
-      flash_keeping_home(keep_home: keep_home, app_sync: app_sync, app_only: app_only, ip: ip, prune: prune)
+      flash_keeping_home(keep_home: keep_home, app_sync: app_sync, app_only: app_only, ip: ip, prune: prune,
+                         via: keep_home_via)
     else
       MANAGER.flash(app_only: app_only)
     end
@@ -374,18 +389,34 @@ end
 FLASH_KEEP_TOOL = File.join(REPO_ROOT, "tools", "fmrb_flash_keep.rb")
 FLASH_KEEP_TIMEOUT = 1200
 
-def flash_keeping_home(keep_home:, app_sync:, app_only:, ip:, prune: false)
+def flash_keeping_home(keep_home:, app_sync:, app_only:, ip:, prune: false, via: "auto")
   raise FmrbMcp::Error, "keep_home and app_sync are two different flashes; pick one" if keep_home && app_sync
   raise FmrbMcp::Error, "prune goes with app_sync only" if prune && !app_sync
   raise FmrbMcp::Error, "keep_home is a full flash; it does not combine with app_only" if keep_home && app_only
+  raise FmrbMcp::Error, "keep_home_via is auto, wifi or serial" unless %w[auto wifi serial].include?(via.to_s)
   root = File.join(MANAGER.core_dir, "build", "storage_root")
   raise FmrbMcp::Error, "no ESP32 build (#{root}): run rake build:esp32 in fmruby-core first" unless File.directory?(root)
-  host = TAB5.resolve(ip)[:ip]
+  if keep_home && via == "serial"
+    return flash_keep_home_serial("asked for")
+  end
+  if keep_home && via == "auto" && (busid = MANAGER.usb_host_board)
+    return flash_keep_home_serial("the board (#{busid}) is kept on the USB host PC")
+  end
+  begin
+    host = TAB5.resolve(ip)[:ip]
+  rescue FmrbMcp::Error => e
+    raise unless keep_home && via == "auto"
+    return flash_keep_home_serial("no board answered on WiFi (#{e.message.lines.first.strip})")
+  end
   keep = ->(*args) do
     FmrbMcp::Sub.run({}, ["ruby", FLASH_KEEP_TOOL, *args], chdir: REPO_ROOT, timeout: FLASH_KEEP_TIMEOUT)
   end
   if keep_home
     pre = keep.call("prepare", host, "--storage-root", root)
+    if !pre[:ok] && pre[:status] == 3 && via == "auto"
+      return flash_keep_home_serial("the new image would not bring WiFi up " \
+                                    "(#{pre[:output].strip.lines.last.to_s.strip[0, 200]})")
+    end
     unless pre[:ok]
       raise FmrbMcp::Error, "nothing was flashed: #{FmrbMcp::Sub.clamp(pre[:output].strip, 4000)}"
     end
@@ -421,6 +452,22 @@ def flash_keeping_home(keep_home:, app_sync:, app_only:, ip:, prune: false)
   result
 end
 
+# keep_home over the serial console (rake flash:keep_home_serial, fmruby-core
+# doc/serial_fs) with the flash tool's port handling: this PC's port with the
+# capture paused, or the board on the USB host PC, where the serial tool runs.
+FLASH_KEEP_SERIAL_TIMEOUT = 1800
+
+def flash_keep_home_serial(why)
+  result = MANAGER.flash(rake_target: "flash:keep_home_serial", timeout: FLASH_KEEP_SERIAL_TIMEOUT)
+  backup = result[:output].to_s.scan(/^backup=(.+)$/).flatten.last
+  note = "over the serial line: #{why}"
+  if !result[:ok] && result[:output].to_s.include?("exit 3")
+    note += ". The board did not answer: firmware older than 3.2.0 has no files over serial -- " \
+            "app_only-flash the new firmware first, then keep_home again"
+  end
+  result[:keep_home] = { via: "serial", ok: result[:ok], backup: backup, note: note }
+  result
+end
 
 # --- Tab5 (Modern / ESP32-P4) over WiFi ------------------------------------
 #
