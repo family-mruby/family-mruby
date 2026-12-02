@@ -298,9 +298,10 @@ module FmrbMcp
       cached = read_port_cache
       unless cached
         hint = "\nIf no device turned up at all and this is WSL, the board is " \
-               "probably not attached to Linux yet: ask the user to run " \
-               "`rake attach` in fmruby-core (it needs Windows-side privileges, " \
-               "so this server cannot do it)."
+               "probably not attached to Linux yet: run `rake attach` in " \
+               "fmruby-core (usbip from the USB host PC when USB_HOST is set, " \
+               "else Windows' usbipd; a device never shared there needs the " \
+               "user's admin `usbipd bind`)."
         raise Error, "could not determine the serial port. `rake check-port` " \
                      "#{r[:timed_out] ? 'timed out' : "exited #{r[:status]}"}:\n" \
                      "#{clamp(r[:output])}#{hint}"

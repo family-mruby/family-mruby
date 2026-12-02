@@ -1,7 +1,7 @@
 # fmrb-mcp — Family mruby の開発ツールを MCP サーバとして提供する
 
 シリアルと flash (P1)、Tab5 の WiFi 遠隔 (P2)、Linux sim (P3)、
-ブラウザ版 (wasm)、ネイティブ版 (Linux の 1 プロセス) の 27 ツール。
+ブラウザ版 (wasm)、ネイティブ版 (Linux の 1 プロセス) の 29 ツール。
 計画は `doc/mcp_tools/plan.md`、各段の実装報告は `doc/mcp_tools/report/`。
 
 ## なぜあるか
@@ -33,6 +33,7 @@ USB 再列挙で ROM バナーを失う (`reset: false` ならバナーから採
 | `serial_log(grep?, tail?, regex?)` | ログファイルを読む。**ポートには触らない** |
 | `serial_stop()` | capture を止めてポートを解放する |
 | `flash(app_only?, keep_home?, app_sync?, ip?, prune?)` | capture 退避 → `FLASH_BAUD=115200 rake flash` (app_only なら `rake flash:app`) → `--no-reset` で再開 → ブートの要約。keep_home・app_sync は下 |
+| `board_power(action?, busid?, wait?)` | USB ホスト PC (LAN の Linux 機、`USB_HOST`) に挿したボードのハブのポートの電源を uhubctl で切り替える。`cycle` (既定)・`off`・`on`。**先に capture を止め、再開はしない** (後で `serial_start(reset: false)`)。`fmruby-core/tools/fmrb_remote_usb.rb power` を呼ぶ (fmruby-core の tools/remote_usb/README.md) |
 
 全体 `flash` は**端末の /home 区画を消す** (ユーザデータと TTS 鍵。鍵はビルド時
 注入なので焼き直せば戻る)。ユーザが使っている機体では確認してから叩く。
@@ -52,8 +53,10 @@ fmruby-core/config/storage_exclude_*.txt が像から外す物 (後から WiFi �
 (`FMRB_DEV_REMOTE_CTL`) の端末が WiFi にいることが前提で、WiFi の半分は
 `tools/fmrb_flash_keep.rb` (rake の flash:keep_home・flash:app_sync と共有)。
 
-`rake attach` (usbipd で USB を WSL2 へ) はサーバからは行わない。Windows 側の
-権限が要るのでユーザ操作。
+`rake attach` (USB を WSL2 へ) はサーバからは行わない。ポートが無いときは
+fmruby-core で `rake attach` を流す。`USB_HOST` があれば USB ホスト PC から usbip で
+借り、無ければ Windows の usbipd (一度も共有していない機器はユーザの管理者権限の
+`usbipd bind` が要る)。
 
 ## Tab5 遠隔 (P2)
 

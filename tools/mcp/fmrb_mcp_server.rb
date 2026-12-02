@@ -186,6 +186,51 @@ SERIAL_STOP = MCP::Tool.define(
   respond { MANAGER.stop }
 end
 
+BOARD_POWER_TOOL = File.join(REPO_ROOT, "fmruby-core", "tools", "fmrb_remote_usb.rb")
+
+BOARD_POWER = MCP::Tool.define(
+  name: "board_power",
+  title: "Switch a board's USB power on the USB host PC",
+  description: <<~DESC,
+    For a board plugged into the USB host PC on the LAN (USB_HOST in
+    fmruby-core/.env.local) and borrowed over usbip: switch the power of its
+    hub port with uhubctl there. cycle = give it back (detach), off, wait,
+    on, wait until the host lends it again, attach, wait for the serial
+    device. A real power-on reset (rst:0x1 POWERON), unlike a reset over the
+    serial lines.
+
+    The serial capture is STOPPED first, always (the device goes away under
+    it), and is not started again: call serial_start(reset: false) after a
+    cycle or on. The board boots while usbip attaches it (2-5 s), so the
+    capture usually starts after the ROM banner; look for the later lines.
+
+    busid: the board's bus id on the host (default: the only board, the one
+    attached here, or the one matching VIDPID). Without USB_HOST this tool
+    does nothing; a board on the Windows side has no power switch.
+
+    While the port is off the host's kernel may still list the device;
+    that is not a sign that the power did not go off.
+  DESC
+  annotations: { destructive_hint: true, idempotent_hint: false, open_world_hint: true },
+  input_schema: {
+    properties: {
+      action: { type: "string", enum: %w[cycle off on], description: "cycle (default), off or on" },
+      busid: { type: "string", description: "bus id on the USB host (default: chosen for you)" },
+      wait: { type: "number", description: "seconds off during a cycle (default 3)" },
+    },
+    required: [],
+  },
+) do |action: "cycle", busid: nil, wait: nil, server_context: nil, **_extra|
+  respond do
+    stopped = MANAGER.stop
+    cmd = ["ruby", BOARD_POWER_TOOL, "power", action, *([busid] if busid), *(["--wait", wait.to_s] if wait)]
+    r = FmrbMcp::Sub.run({}, cmd, chdir: MANAGER.core_dir, timeout: 60)
+    raise FmrbMcp::Error, "#{action} failed: #{FmrbMcp::Sub.clamp(r[:output].strip, 3000)}" unless r[:ok]
+    { ok: true, action: action, capture: stopped[:stopped] ? "stopped (start it again with serial_start)" : "was not running",
+      output: FmrbMcp::Sub.clamp(r[:output].strip, 3000) }
+  end
+end
+
 FLASH = MCP::Tool.define(
   name: "flash",
   title: "Flash the firmware and summarise the boot",
@@ -261,8 +306,10 @@ FLASH = MCP::Tool.define(
         boot banner has already scrolled past. A missing banner is not a
         failure; use serial_start(reset: true) for a log that starts at boot.
 
-    Attaching the USB device to WSL (`rake attach`, usbipd) is not done here --
-    it needs Windows-side privileges. Ask the user if the port is missing.
+    Attaching the USB device to WSL is not done here. If the port is missing,
+    run `rake attach` in fmruby-core: with USB_HOST set it borrows the board
+    from the USB host PC over usbip; otherwise it uses Windows' usbipd (a
+    device never shared there needs the user's admin `usbipd bind`).
   DESC
   annotations: { destructive_hint: true, idempotent_hint: false, open_world_hint: true },
   input_schema: {
@@ -1501,7 +1548,7 @@ server = MCP::Server.new(
     native_input and native_app drive it, native_down stops it. It runs side
     by side with the sim and the browser build.
   TXT
-  tools: [SERIAL_START, SERIAL_LOG, SERIAL_STOP, FLASH,
+  tools: [SERIAL_START, SERIAL_LOG, SERIAL_STOP, FLASH, BOARD_POWER,
           TAB5_IP, TAB5_SCREENSHOT, TAB5_INPUT, TAB5_APP, TAB5_FS, TAB5_AUDIO,
           SIM_UP, SIM_DOWN, SIM_SCREENSHOT, SIM_INPUT, SIM_APP, SIM_AUDIO,
           WEB_UP, WEB_DOWN, WEB_SCREENSHOT, WEB_INPUT, WEB_APP, WEB_FS, WEB_RELOAD,
