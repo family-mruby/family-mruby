@@ -46,7 +46,10 @@
 # (nothing, download mode, a boot loop, or a firmware that only logs). Only
 # one program may hold the port: stop a serial capture first.
 #
-# Speed: the board's console runs at 115200. With --baud auto (the default)
+# Speed: the board's console runs at 115200. A board whose console is its
+# own USB (Tab5, AtomS3R, StickS3: USB-Serial-JTAG) has no speed and says
+# baud=0; nothing is asked for there. When such a board restarts it leaves
+# the USB bus and comes back; the tool opens the port again. With --baud auto (the default)
 # the tool asks for 921600, then 460800, then 230400, and keeps the first one
 # a ping gets through at; when none does, both sides fall back to 115200 on
 # their own. Every answer and every chunk carries a CRC-32 and is asked for
@@ -109,18 +112,23 @@ class FmrbSerialPort
   def initialize(path: nil, io: nil, baud: 115_200)
     @buf = +"".b
     @baud = baud
+    @path = path
     if io
       @io = io
       @tty = false
     else
-      @io = File.open(path, File::RDWR | File::NOCTTY | File::NONBLOCK)
-      @io.binmode
-      @tty = true
-      stty(baud)
+      open_tty
     end
   end
 
   def write(data)
+    @io.write(data)
+    @io.flush
+  rescue Errno::EIO, Errno::ENXIO, Errno::ENODEV, IOError
+    raise unless @path
+
+    # The port went away (a USB-Serial-JTAG board restarting): wait for it.
+    reopen(now + 15)
     @io.write(data)
     @io.flush
   end
@@ -142,8 +150,33 @@ class FmrbSerialPort
         @buf << @io.read_nonblock(65_536)
       rescue IO::WaitReadable
         next
-      rescue EOFError
-        return nil
+      rescue EOFError, Errno::EIO, Errno::ENXIO, Errno::ENODEV, IOError
+        return nil unless @path
+
+        # A USB-Serial-JTAG board that restarts leaves the USB bus and comes
+        # back: open the port again once it is there.
+        reopen(deadline)
+      end
+    end
+  end
+
+  def open_tty
+    @io = File.open(@path, File::RDWR | File::NOCTTY | File::NONBLOCK)
+    @io.binmode
+    @tty = true
+    stty(@baud)
+  end
+
+  def reopen(deadline)
+    @io.close unless @io.closed?
+    loop do
+      begin
+        open_tty
+        return true
+      rescue SystemCallError, IOError
+        raise if now >= deadline
+
+        sleep 0.2
       end
     end
   end
@@ -277,6 +310,9 @@ class FmrbSerialFs
 
   # Ask for a faster line; keep the first speed a ping gets through at.
   def speed_up(bauds = BAUDS)
+    # A USB-Serial-JTAG board has no speed (hello says baud=0).
+    return @port.baud if @info && @info["baud"] == "0"
+
     bauds.each do |b|
       next if b <= @port.baud
       return b if try_baud(b)
