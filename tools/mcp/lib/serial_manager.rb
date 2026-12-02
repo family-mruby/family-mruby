@@ -108,6 +108,11 @@ module FmrbMcp
         }
       end
 
+      if (busid = remote_busid(port, notes))
+        return remote_start(busid, baud, reset, notes)
+      end
+      @remote = nil
+
       resolved = resolve_port(port, notes)
       acquire_lock(resolved, for_flash_only: false)
       notes.concat(reap_orphan_capture)
@@ -153,6 +158,8 @@ module FmrbMcp
     end
 
     def stop
+      return remote_stop if !running? && remote_active
+
       was = running?
       notes = []
       unless was
@@ -182,7 +189,13 @@ module FmrbMcp
       tail = 1 if tail < 1
       tail = 5000 if tail > 5000
 
-      text = read_recent(MAX_SCAN_BYTES)
+      remote = !running? && remote_active
+      if remote
+        arc, cur = remote_fetch(remote)
+        text = read_recent(MAX_SCAN_BYTES, arc, cur)
+      else
+        text = read_recent(MAX_SCAN_BYTES)
+      end
       lines = text.split("\n")
       total = lines.length
       matched = nil
@@ -204,6 +217,15 @@ module FmrbMcp
       shown = lines.last(tail)
       body = clamp(shown.join("\n"))
 
+      if remote
+        st = remote_status(remote)
+        return {
+          running: st["running"], capture: st, log_present: File.exist?(arc) || File.exist?(cur),
+          last_write: [arc, cur].select { |p| File.exist?(p) }.map { |p| File.mtime(p) }.max&.iso8601,
+          total_lines: total, matched_lines: matched, shown_lines: shown.length, text: body,
+        }
+      end
+
       {
         running: running?,
         capture: running? ? capture_status : nil,
@@ -218,6 +240,9 @@ module FmrbMcp
 
     def flash(app_only: false)
       notes = []
+      if !running? && (busid = remote_busid(nil, notes))
+        return remote_flash(busid, app_only, notes)
+      end
       was_running = running?
       port = @lock_port || resolve_port(nil, notes)
       acquire_lock(port, for_flash_only: !was_running) unless holding_lock?(port)
@@ -465,10 +490,10 @@ module FmrbMcp
       scrub(File.binread(path))
     end
 
-    def read_recent(max_bytes)
-      cur = tail_bytes(current_log, max_bytes)
+    def read_recent(max_bytes, arc_path = archive_log, cur_path = current_log)
+      cur = tail_bytes(cur_path, max_bytes)
       rest = max_bytes - cur.bytesize
-      arc = rest > 0 ? tail_bytes(archive_log, rest) : ""
+      arc = rest > 0 ? tail_bytes(arc_path, rest) : ""
       scrub(arc + cur)
     end
 
@@ -547,6 +572,124 @@ module FmrbMcp
         firmware_markers: app_up, download_mode_stall: dl_mode,
         captured_lines: lines.length,
         tail: clamp(lines.last(40).join("\n"), 8000) }
+    end
+
+    # --- boards kept on the USB host PC ------------------------------------
+    #
+    # With USB_HOST set (fmruby-core/.env) a board can be kept on that PC
+    # ("local" mode, fmruby-core/tools/remote_usb/README.md): its capture runs
+    # there (fmrb_serial_capture.py, the same script), flash copies the image
+    # over and runs esptool there, and the log is mirrored here with rsync.
+    # The host half pauses and resumes its capture around a flash itself, so
+    # only the reading of the log and the boot summary are done here.
+
+    def remote_tool
+      File.join(core_dir, "tools", "fmrb_remote_usb.rb")
+    end
+
+    def remote_mirror(busid)
+      File.join(@state_dir, "usbhost", busid)
+    end
+
+    def usb_host_set?
+      require File.join(core_dir, "tools", "build_env")
+      !FmrbBuildEnv.value("USB_HOST", core_dir).to_s.empty?
+    end
+
+    def remote_cmd(*args, timeout: 60)
+      r = run({}, ["ruby", remote_tool, *args.map(&:to_s)], chdir: core_dir, timeout: timeout)
+      raise Error, "USB host: #{clamp(r[:output].strip, 4000)}" unless r[:ok]
+      r[:output]
+    end
+
+    # The board to use on the USB host: the one port names ("usbhost:<busid>"
+    # or a bare bus id), else, with no port, the local board there whose chip
+    # is the build's (fmruby-core/build/flasher_args.json). nil: this PC's port.
+    def remote_busid(port, notes)
+      if port && !port.empty?
+        m = port.match(/\A(?:usbhost:)?(\d+-[\d.]+)\z/)
+        return m && m[1]
+      end
+      return nil unless usb_host_set?
+      out = remote_cmd("target", "--build", File.join(core_dir, "build"))
+      busid = out.strip.lines.last&.strip
+      busid && !busid.empty? ? busid : nil
+    rescue Error => e
+      notes << "#{e.message.lines.first.strip} -- using this PC's port"
+      nil
+    end
+
+    # The board of the last capture on the USB host (kept in the meta file,
+    # so it outlives this server).
+    def remote_active
+      return @remote if @remote
+      return nil unless File.exist?(meta_file)
+      @remote = JSON.parse(File.read(meta_file))["remote"]
+    rescue StandardError
+      nil
+    end
+
+    def remote_status(busid)
+      st = JSON.parse(remote_cmd("capture", "status", busid).lines.last)
+      st.slice("busid", "running", "pid", "tty", "baud", "reset", "started_at")
+        .merge("where" => "USB host PC", "log" => File.join(remote_mirror(busid), "capture.log"),
+               "live_log" => File.join(remote_mirror(busid), "current.log"))
+    rescue JSON::ParserError, NoMethodError
+      { "busid" => busid, "where" => "USB host PC", "running" => nil }
+    end
+
+    def remote_fetch(busid)
+      remote_cmd("fetch-log", busid, remote_mirror(busid))
+      [File.join(remote_mirror(busid), "capture.log"), File.join(remote_mirror(busid), "current.log")]
+    end
+
+    def remote_start(busid, baud, reset, notes)
+      out = remote_cmd("capture", "start", busid, *("--reset" if reset), "--baud", baud)
+      @remote = busid
+      @meta = { "port" => "usbhost:#{busid}", "remote" => busid, "baud" => baud, "reset" => reset,
+                "started_at" => Time.now.iso8601, "server_pid" => Process.pid }
+      File.write(meta_file, JSON.pretty_generate(@meta))
+      notes << "board #{busid} is kept on the USB host PC: the capture runs there, serial_log mirrors its log"
+      { started: !out.include?("already running"), note: out.strip, notes: notes,
+        capture: remote_status(busid) }
+    end
+
+    def remote_stop
+      busid = remote_active
+      out = remote_cmd("capture", "stop", busid)
+      { stopped: !out.include?("no capture"), note: out.strip, notes: ["board #{busid} on the USB host PC"],
+        log: File.join(remote_mirror(busid), "capture.log") }
+    end
+
+    def remote_flash(busid, app_only, notes)
+      lock = Lock.new(@state_dir, "usbhost-#{busid}")
+      was_running = remote_status(busid)["running"]
+      notes << "board #{busid} is kept on the USB host PC: flashed there (921600, falling back to 460800 " \
+               "and 115200); its capture is paused and resumed there with --no-reset"
+      notes << "app partition only: the storage image (and /home) is untouched" if app_only
+      result = nil
+      lock.hold("the board #{busid} on the USB host") do
+        result = run({ "BUSID" => busid }, ["rake", app_only ? "flash:app" : "flash"],
+                     chdir: core_dir, timeout: FLASH_TIMEOUT)
+      end
+      diagnosis = []
+      if result[:timed_out]
+        diagnosis << "flash timed out after #{FLASH_TIMEOUT}s and was killed; esptool on the USB host may " \
+                     "still be running and the app partition may be half written -- reflash before trusting the board."
+      end
+      boot = nil
+      if was_running
+        sleep BOOT_SETTLE_SECS
+        _, cur = remote_fetch(busid)
+        @remote = busid
+        boot = boot_summary(read_file(cur))
+      else
+        notes << "no capture was running on the USB host before the flash, so there is no boot log. " \
+                 "Call serial_start first when you want one."
+      end
+      { ok: result[:ok], exit_status: result[:status], timed_out: result[:timed_out],
+        output: clamp(result[:output]), diagnosis: diagnosis, boot: boot, notes: notes,
+        capture: was_running ? remote_status(busid) : nil }
     end
 
     # --- subprocess ---------------------------------------------------------

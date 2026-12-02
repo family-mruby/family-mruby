@@ -82,6 +82,8 @@ SERIAL_START = MCP::Tool.define(
       port  - device path. Defaults to the cache in fmruby-core/.serial_port;
               if that is missing, `rake check-port` is run to detect the board
               (it probes with esptool inside docker and takes a while).
+              "usbhost:<busid>" (or a bare bus id) names a board kept on the
+              USB host PC (below).
       baud  - default 115200.
       reset - false (default) attaches without touching the reset lines
               (--no-reset). true pulses RTS to reset the board first, so the
@@ -111,6 +113,15 @@ SERIAL_START = MCP::Tool.define(
     capture then stays open and serial_log reads the file instead.
 
     The capture stops on its own after 24 hours, and when this server exits.
+
+    Boards kept on the USB host PC: with USB_HOST in fmruby-core/.env, a
+    board switched to local mode there (`ruby fmruby-core/tools/fmrb_remote_usb.rb
+    local <busid>`; fmruby-core/tools/remote_usb/README.md) is not on this
+    PC at all. Without a port, if such a board's chip is the one of
+    fmruby-core/build (or it is the only local board), the capture runs ON
+    the USB host PC (the same capture script) and serial_log mirrors its
+    log here with rsync. That capture does NOT stop when this server exits;
+    serial_stop stops it. The same reset rules apply.
   DESC
   annotations: { destructive_hint: false, idempotent_hint: true, open_world_hint: true },
   input_schema: {
@@ -136,6 +147,10 @@ SERIAL_LOG = MCP::Tool.define(
     It also works when no capture is running: you get whatever was captured
     before, with the time of the last write, so you can tell stale output from
     live output.
+
+    For a capture on the USB host PC (see serial_start) each call first
+    copies the new part of its log here (rsync, under a second); the port
+    is not touched there either.
 
     Arguments:
       tail  - how many lines to return (default 100, max 5000). Lines are
@@ -207,6 +222,11 @@ BOARD_POWER = MCP::Tool.define(
     busid: the board's bus id on the host (default: the only board, the one
     attached here, or the one matching VIDPID). Without USB_HOST this tool
     does nothing; a board on the Windows side has no power switch.
+
+    A board kept on the USB host PC (local mode, see serial_start): its
+    capture there is stopped, the port switched, and after on / cycle the
+    tool waits for its serial device there (and keeps it from being lent
+    again); nothing is attached here. Start the capture again the same way.
 
     While the port is off the host's kernel may still list the device;
     that is not a sign that the power did not go off.
@@ -281,10 +301,18 @@ FLASH = MCP::Tool.define(
     ip: the board's address for keep_home / app_sync (resolved like tab5_ip
     when left out).
 
+    A board kept on the USB host PC (local mode, see serial_start) whose
+    chip is the build's is flashed THERE when no capture runs on this PC:
+    the files the flash needs are copied over and esptool runs on the host
+    at 921600 (falling back to 460800, then 115200) -- an app-only flash of
+    the NARYAv3 takes about 70 s instead of 5-6 min through usbip. The
+    host pauses its capture and resumes it with --no-reset; the boot
+    summary reads the mirrored log. keep_home and app_sync go the same way.
+
     Fixed choices, on purpose:
-      - FLASH_BAUD=115200. The rake default of 460800 frequently fails to
-        connect under WSL2, and CH34x bridges (NARYAv3, P4-Nano) are reliable
-        only at 115200.
+      - FLASH_BAUD=115200 on this PC's port. The rake default of 460800
+        frequently fails to connect under WSL2, and CH34x bridges (NARYAv3,
+        P4-Nano) are reliable only at 115200. (Not used on the USB host PC.)
       - The target chip comes from FMRB_HW_TARGET (the server's environment,
         else fmruby-core/.env, else config/build.env). This tool never
         changes it; flash what is built.

@@ -235,6 +235,11 @@ fmruby-core/config/build.env (git に入っている既定) の順に効く)。
   POWERON) は MCP の `board_power` か `rake remote:power_cycle`。一覧は
   `ruby fmruby-core/tools/fmrb_remote_usb.rb status`、導入は
   fmruby-core/tools/remote_usb/README.md。
+- usbip 越しの CH340 は遅く長い転送が化けるので、USB ホスト PC のボードは
+  **ローカル** (`fmrb_remote_usb.rb local <busid>`、戻すのは `lend`) にしておくと、
+  `rake flash*`・MCP の flash・serial_start/serial_log が USB ホスト PC の上で
+  esptool (921600) と capture を動かす (app だけで約 70 秒。usbip の 115200 は 5〜6 分)。
+  選び方は `BUSID=` か build/ のチップ。ログを CLI で見るなら `fmrb_remote_usb.rb log`。
 
 ## ログの読み方 (常設計装)
 
