@@ -623,12 +623,28 @@ class FmrbSerialHome
   MACHINE_DIRS = { "naryav4" => "p4nano", "narya_v3" => "naryav3" }.freeze
   KEYS_DIR = File.expand_path("~/asterism_keys/devices")
 
-  def self.default_dir(status, machine: nil, mac: nil)
+  # ~/asterism_keys/devices/<machine>-<mac>/home_backup_<time>, the WiFi
+  # backup's naming. A board that does not know its WiFi MAC (a P4 whose
+  # WiFi, the C6's, never came up) says mac= empty: then the one directory
+  # this PC already has for that machine is used, and with none or several
+  # the tool stops rather than file the keys under a wrong name.
+  def self.default_dir(status, machine: nil, mac: nil, log: ->(_) {})
     machine ||= MACHINE_DIRS.fetch(status["board"], status["board"])
-    mac ||= status["mac"] || status["host"].to_s[/-(\h{6})\z/, 1]
-    raise ArgumentError, "cannot tell which board this is; give --machine and --mac, or a directory" unless machine && mac
+    mac ||= [status["mac"], status["host"].to_s[/-(\h{6})\z/, 1]].find { |m| m.to_s.match?(/\A\h{6}\z/) && m !~ /\A0+\z/ }
+    raise ArgumentError, "cannot tell which board this is; give --machine and --mac, or a directory" unless machine
+    stamp = "home_backup_#{Time.now.strftime('%Y%m%d-%H%M%S')}"
+    return File.join(KEYS_DIR, "#{machine}-#{mac.downcase}", stamp) if mac
 
-    File.join(KEYS_DIR, "#{machine}-#{mac.downcase}", "home_backup_#{Time.now.strftime('%Y%m%d-%H%M%S')}")
+    known = Dir.glob(File.join(KEYS_DIR, "#{machine}-*")).select { |d| File.directory?(d) && d =~ /-\h{6}\z/ }
+    if known.size == 1
+      log.call("the board does not know its WiFi MAC yet (WiFi has not come up); " \
+               "filing under the one #{machine} directory here: #{known.first}")
+      return File.join(known.first, stamp)
+    end
+    raise ArgumentError, "the board does not know its WiFi MAC yet (WiFi has not come up on it), and " \
+                         "#{known.empty? ? 'this PC has no' : "this PC has #{known.size}"} #{machine} director" \
+                         "#{known.size == 1 ? 'y' : 'ies'} under #{KEYS_DIR}#{known.empty? ? '' : " (#{known.map { |d| File.basename(d) }.join(', ')})"}: " \
+                         "give --mac xxxxxx (the last 3 bytes of its WiFi MAC, as in its WiFi name) or a directory"
   end
 
   def self.private_mkdir(dir)
@@ -844,7 +860,7 @@ module FmrbSerialCli
     when "backup"
       machine = option(args, "--machine")
       mac = option(args, "--mac")
-      dir = args.shift || FmrbSerialHome.default_dir(fs.status, machine: machine, mac: mac)
+      dir = args.shift || FmrbSerialHome.default_dir(fs.status, machine: machine, mac: mac, log: log)
       r = FmrbSerialHome.new(fs, log).backup(dir)
       dt = port.now - t0
       puts "backed up /home: #{r[:files]} files, #{r[:dirs]} directories, #{r[:bytes]} bytes " \
