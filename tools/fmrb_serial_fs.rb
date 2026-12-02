@@ -333,10 +333,15 @@ class FmrbSerialFs
     @port.set_baud(115_200) if @port.baud != 115_200
   end
 
+  # "over USB" or "at <baud> baud", for the summaries.
+  def line_name
+    @info && @info["baud"] == "0" ? "over USB" : "at #{@port.baud} baud"
+  end
+
   def status
     raise NoBoard, "not connected" unless @info
 
-    { "board" => @info["board"], "host" => @info["host"], "fw" => @info["fw"] }
+    { "board" => @info["board"], "host" => @info["host"], "mac" => @info["mac"], "fw" => @info["fw"] }
   end
 
   def list(path)
@@ -362,8 +367,9 @@ class FmrbSerialFs
     data = data.b
     request("wopen", FmrbSerialCodec.pct(path))
     off = 0
+    chunk = (@info && @info["chunk"].to_i.positive?) ? [@info["chunk"].to_i, WRITE_CHUNK].min : WRITE_CHUNK
     while off < data.bytesize || (off.zero? && data.empty?)
-      piece = data.byteslice(off, WRITE_CHUNK)
+      piece = data.byteslice(off, chunk)
       request("write", off, piece.bytesize, format("%08x", Zlib.crc32(piece)), data: piece)
       off += piece.bytesize
       break if data.empty?
@@ -619,7 +625,7 @@ class FmrbSerialHome
 
   def self.default_dir(status, machine: nil, mac: nil)
     machine ||= MACHINE_DIRS.fetch(status["board"], status["board"])
-    mac ||= status["host"].to_s[/-(\h{6})\z/, 1]
+    mac ||= status["mac"] || status["host"].to_s[/-(\h{6})\z/, 1]
     raise ArgumentError, "cannot tell which board this is; give --machine and --mac, or a directory" unless machine && mac
 
     File.join(KEYS_DIR, "#{machine}-#{mac.downcase}", "home_backup_#{Time.now.strftime('%Y%m%d-%H%M%S')}")
@@ -647,7 +653,7 @@ class FmrbSerialHome
     local_root = File.join(dir, "home")
     self.class.private_mkdir(local_root)
     status = @fs.status
-    manifest = { "complete" => false, "board" => status["board"], "host" => status["host"], "ip" => nil,
+    manifest = { "complete" => false, "board" => status["board"], "host" => status["host"], "mac" => status["mac"], "ip" => nil,
                  "via" => "serial", "started" => Time.now.iso8601, "entries" => [] }
     write_manifest(dir, manifest)
     copied = kept = bytes = 0
@@ -842,14 +848,14 @@ module FmrbSerialCli
       r = FmrbSerialHome.new(fs, log).backup(dir)
       dt = port.now - t0
       puts "backed up /home: #{r[:files]} files, #{r[:dirs]} directories, #{r[:bytes]} bytes " \
-           "(#{r[:copied]} copied, #{r[:kept]} already there, #{format('%.1f', dt)} s at #{port.baud} baud), " \
+           "(#{r[:copied]} copied, #{r[:kept]} already there, #{format('%.1f', dt)} s #{fs.line_name}), " \
            "each checked by MD5"
       puts "backup=#{File.expand_path(dir)}"
     when "restore"
       dir = args.shift or abort "restore needs the backup directory"
       r = FmrbSerialHome.new(fs, log).restore(File.expand_path(dir), force)
       puts "restored /home: #{r[:sent]} files sent (#{r[:bytes]} bytes), #{r[:same]} already the same " \
-           "(#{format('%.1f', port.now - t0)} s at #{port.baud} baud)"
+           "(#{format('%.1f', port.now - t0)} s #{fs.line_name})"
       unless r[:extra].empty?
         puts "on the board but not in the backup (left as they are):"
         r[:extra].each { |x| puts "  #{x}" }
