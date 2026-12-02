@@ -210,8 +210,9 @@ docker run --rm -u root --pid=container:fmruby_core --cap-add=SYS_PTRACE \
 
 serial_start でシリアルを開きっぱなしにし、serial_log で読む。flash は
 ビルド済み firmware を焼き、capture の退避・再開・ブート要約まで自動で行う
-(ビルド自体は各リポジトリで rake build:esp32。ターゲットは fmruby-core/.env
-の FMRB_HW_TARGET)。
+(ビルド自体は各リポジトリで rake build:esp32。ターゲットは FMRB_HW_TARGET で、
+コマンドライン > fmruby-core/.env (この PC の設定、git に入らない) >
+fmruby-core/config/build.env (git に入っている既定) の順に効く)。
 
 - **シリアルの機種差 (2026-08-29 実測)**: Tab5 (USB-Serial-JTAG 内蔵) は
   **ポートを開くだけでチップがリブートする** (`rst:0x17`。`--no-reset` でも
@@ -227,8 +228,8 @@ serial_start でシリアルを開きっぱなしにし、serial_log で読む�
   を実行する (powershell.exe 経由の `usbipd attach --wsl`。数秒後に /dev/ttyACM* が出る)。
   自分で通るのは**一度 usbipd で共有 (bind) 済みの機器に限る**。初めて繋ぐ機器は
   Windows の管理者権限で `usbipd bind` が要るので、そのときだけユーザに依頼する。
-  `.env` の `VIDPID` に対象の VID:PID が入っていることも確かめる。
-  ボードが LAN の USB ホスト PC (Linux) に挿してあるときは、fmruby-core/.env.local
+  `VIDPID` (fmruby-core/.env、無ければ config/build.env) に対象の VID:PID が入っていることも確かめる。
+  ボードが LAN の USB ホスト PC (Linux) に挿してあるときは、fmruby-core/.env
   (git に入らない) の `USB_HOST` があれば `rake attach` が usbip でそちらから借りる
   (Windows を通らないのでユーザの操作は要らない)。ポートの電源の入れ直し (本物の
   POWERON) は MCP の `board_power` か `rake remote:power_cycle`。一覧は

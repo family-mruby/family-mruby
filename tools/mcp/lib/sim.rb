@@ -110,8 +110,8 @@ module FmrbMcp
                          "and a restart did not change it. Either " \
                          "fmruby-graphics-audio/flash/etc/display_conf_linux.txt is not " \
                          "being updated, or the build does not match " \
-                         "FMRB_HW_TARGET=#{hw_target} in fmruby-core/.env (the environment " \
-                         "overrides the file, so a build can differ from what .env says). " \
+                         "FMRB_HW_TARGET=#{hw_target} (fmruby-core/.env, else config/build.env; " \
+                         "the environment overrides the files, so a build can differ from them). " \
                          "Rebuild both repositories for the target you mean."
           end
         end
@@ -400,20 +400,27 @@ module FmrbMcp
 
     # --- target and size ------------------------------------------------------
 
-    # The environment wins over the file, the way dotenv works, so a build can
-    # legitimately differ from what .env says -- which is why a mismatch names
-    # both possibilities rather than blaming the carry-over.
+    # The environment wins over the files, the way dotenv works, so a build
+    # can legitimately differ from what they say -- which is why a mismatch
+    # names both possibilities rather than blaming the carry-over. The files,
+    # highest first, as fmruby-core/tools/build_env.rb reads them: .env (this
+    # machine, not tracked), then config/build.env (the tracked defaults).
+    HW_TARGET_FILES = [".env", "config/build.env"].freeze
+
     def hw_target
       env = ENV["FMRB_HW_TARGET"]
       return env if env && !env.empty?
-      path = File.join(@repo_root, "fmruby-core", ".env")
-      return "" unless File.exist?(path)
-      File.readlines(path).each do |line|
-        line = line.strip
-        next if line.empty? || line.start_with?("#")
-        k, v = line.split("=", 2)
-        next unless k && v
-        return v.split("#", 2).first.to_s.strip if k.strip == "FMRB_HW_TARGET"
+      HW_TARGET_FILES.each do |name|
+        path = File.join(@repo_root, "fmruby-core", name)
+        next unless File.exist?(path)
+        File.readlines(path).each do |line|
+          line = line.strip
+          next if line.empty? || line.start_with?("#")
+          k, v = line.split("=", 2)
+          next unless k && v && k.strip == "FMRB_HW_TARGET"
+          v = v.split("#", 2).first.to_s.strip
+          return v unless v.empty?
+        end
       end
       ""
     end

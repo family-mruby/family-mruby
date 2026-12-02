@@ -193,7 +193,7 @@ BOARD_POWER = MCP::Tool.define(
   title: "Switch a board's USB power on the USB host PC",
   description: <<~DESC,
     For a board plugged into the USB host PC on the LAN (USB_HOST in
-    fmruby-core/.env.local) and borrowed over usbip: switch the power of its
+    fmruby-core/.env) and borrowed over usbip: switch the power of its
     hub port with uhubctl there. cycle = give it back (detach), off, wait,
     on, wait until the host lends it again, attach, wait for the serial
     device. A real power-on reset (rst:0x1 POWERON), unlike a reset over the
@@ -285,8 +285,9 @@ FLASH = MCP::Tool.define(
       - FLASH_BAUD=115200. The rake default of 460800 frequently fails to
         connect under WSL2, and CH34x bridges (NARYAv3, P4-Nano) are reliable
         only at 115200.
-      - The target chip comes from FMRB_HW_TARGET in fmruby-core/.env. This
-        tool never changes it; flash what is built.
+      - The target chip comes from FMRB_HW_TARGET (the server's environment,
+        else fmruby-core/.env, else config/build.env). This tool never
+        changes it; flash what is built.
       - Nothing is rebuilt here. Run the build yourself first.
 
     Reading the result:
@@ -722,7 +723,8 @@ SIM_NOTE = <<~NOTE
   a change; what it cannot tell you is how something sounds, how NTSC output
   looks, or how the real hardware behaves.
 
-  Coordinates and resolution follow the hardware target in fmruby-core/.env:
+  Coordinates and resolution follow the hardware target (FMRB_HW_TARGET in
+  fmruby-core/.env, else config/build.env):
   Retro (NARYAv3 and friends) is 320x240, Modern (TAB5, NARYAv4) is 426x240.
   sim_up reports the size it actually came up at. On Modern, while a
   fullscreen app in the high-resolution mode is on top (the editor in

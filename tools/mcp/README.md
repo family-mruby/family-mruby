@@ -114,9 +114,9 @@ docker の 3 コンテナを起動・撮影・操作する。手順書でしか�
   (`allow_stale: true` で起動する。動いている stack を使い回すときは notes に書くだけ)。
   native_up・web_up も同じ (fmruby-core/doc/regression/usage.md 2.1)。
 - **解像度の持ち越しの自己修復**: graphics-audio は画面サイズを覚えていて
-  変更は次回起動から効く。期待値 (.env の FMRB_HW_TARGET) と食い違ったら
+  変更は次回起動から効く。期待値 (fmruby-core の .env、無ければ config/build.env の FMRB_HW_TARGET) と食い違ったら
   **1 回だけ down→up をやり直す**。2 回目も違えば、持ち越しと
-  「.env と build の食い違い」の両方を挙げて失敗する。
+  「設定と build の食い違い」の両方を挙げて失敗する。
 - **3 コンテナまとめて**。単独 restart のツールは作らない (core だけ
   再起動すると framebuffer が死ぬのに `Up` に見える)。
 - **ユーザのスタックを壊さない**: 稼働中なら再利用し、`started_by_us` を

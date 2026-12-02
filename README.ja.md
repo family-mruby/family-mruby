@@ -131,7 +131,7 @@ Retro向け: fmruby-core (ESP32-S3) と fmruby-graphics-audio (ESP32) の両方�
 rake build:esp32
 ```
 
-Modern (M5Stack Tab5) 向け: fmruby-core のみをビルドします (1チップ構成のため fmruby-graphics-audio は不要)。ターゲットはコマンドラインで指定するか、`fmruby-core/.env` の `FMRB_HW_TARGET` を編集します (コマンドライン側が優先されます)：
+Modern (M5Stack Tab5) 向け: fmruby-core のみをビルドします (1チップ構成のため fmruby-graphics-audio は不要)。ターゲットはコマンドラインで指定するか、`fmruby-core/.env` (この PC の設定。git に入らない。書き方は `fmruby-core/.env.example`) に `FMRB_HW_TARGET` を書きます。コマンドライン、`.env`、git に入っている既定の `fmruby-core/config/build.env` の順に優先されます：
 
 ```bash
 cd fmruby-core

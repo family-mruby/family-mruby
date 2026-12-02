@@ -131,7 +131,7 @@ For Retro, build both fmruby-core (ESP32-S3) and fmruby-graphics-audio (ESP32):
 rake build:esp32
 ```
 
-For Modern (M5Stack Tab5), build fmruby-core only (single-chip configuration, fmruby-graphics-audio is not needed). The target is selected either on the command line or by editing `FMRB_HW_TARGET` in `fmruby-core/.env`; the command line wins:
+For Modern (M5Stack Tab5), build fmruby-core only (single-chip configuration, fmruby-graphics-audio is not needed). The target is selected either on the command line or by setting `FMRB_HW_TARGET` in `fmruby-core/.env` (this machine's settings, not tracked; see `fmruby-core/.env.example`). The command line wins over `.env`, which wins over the tracked defaults in `fmruby-core/config/build.env`:
 
 ```bash
 cd fmruby-core

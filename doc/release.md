@@ -45,11 +45,11 @@ fmruby-graphics-audio) にタグを打ち、直下のタグで CI を動かし�
      `FMRB_GA_VERSION`) と link の番号は**上げない**。GA のリポジトリには何も足さず、新しい版のタグを、前の版と
      **同じコミット** (origin/main) に打つ (`.repos` の version が CI の取りに行くタグなので、タグは要る)。
      WROVER の書き直しは要らない (ノートにそう書く)。
-3. fmruby-core の `.env` の `FMRB_HW_TARGET` を `NARYAv3` にする (リリースの CI の
-   最初のビルドがこれを読む。続くビルドは CI が `.github/scripts/select-core-target.sh`
-   で書き換える)。
+3. fmruby-core の既定 (`config/build.env`、3.1.1 までは `.env`) の `ESP_IDF_VERSION` が
+   リリースのイメージの版になる (CI が読む)。ターゲットは CI が各ビルドに `FMRB_HW_TARGET`
+   を環境変数で渡す (設定のファイルより強い) ので、ファイルを書き換えなくてよい。
 4. 手元で CI と同じ順にビルドして確かめる: fmruby-core で `rake clean_all` →
-   `rake build:esp32` (NARYAv3)、`.env` を TAB5 にして同じく (どちらも `FMRB_RELEASE=1` を付けると
+   `FMRB_HW_TARGET=NARYAv3 rake build:esp32`、`FMRB_HW_TARGET=TAB5` にして同じく (どちらも `FMRB_RELEASE=1` を付けると
    リリースのビルドになる)、graphics-audio で `rake build:esp32`。
    - graphics-audio の storage の像は、`flash/` を `build/storage_root` に写して sim の書いたもの
      (`cache/` の中身・`home/`・`etc/audio_output_linux.txt`) を除いてから作る (e75c2c4、2026-11-28)。

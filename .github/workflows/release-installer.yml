@@ -7,7 +7,8 @@ name: Release Firmware to Installer
 #
 # Build environment matches local development and the per-repo CI:
 #   - Uses the prebuilt ghcr.io/family-mruby/fmruby-esp32-build image
-#   - ESP-IDF version is taken from fmruby-core/.env (ESP_IDF_VERSION=...)
+#   - ESP-IDF version is taken from fmruby-core/config/build.env
+#     (ESP_IDF_VERSION=...; fmruby-core/.env for releases before it existed)
 #   - rake build:esp32 inside each sub-repo runs docker run on that image
 #
 # The source revisions used for the build are pinned in `.repos` (each
@@ -77,12 +78,15 @@ jobs:
           rake fetch
           git config --global --unset url."https://github.com/".insteadOf
 
-      - name: Resolve ESP-IDF image tag from fmruby-core/.env
+      - name: Resolve ESP-IDF image tag from fmruby-core/config/build.env
         id: idf
         run: |
-          ESP_IDF_VERSION=$(grep '^ESP_IDF_VERSION=' fmruby-core/.env | cut -d= -f2 | tr -d '[:space:]')
+          # The tracked defaults; fmruby-core up to 3.1.1 kept them in .env.
+          f=fmruby-core/config/build.env
+          [[ -f "$f" ]] || f=fmruby-core/.env
+          ESP_IDF_VERSION=$(sed -n 's/^ESP_IDF_VERSION=\([^#[:space:]]*\).*/\1/p' "$f" | head -n1)
           if [[ -z "$ESP_IDF_VERSION" ]]; then
-            echo "::error::Could not read ESP_IDF_VERSION from fmruby-core/.env"
+            echo "::error::Could not read ESP_IDF_VERSION from $f"
             exit 1
           fi
           echo "version=${ESP_IDF_VERSION}" >> "$GITHUB_OUTPUT"
@@ -104,39 +108,43 @@ jobs:
           # to keep both sub-repos using the exact same image we just pulled.
           docker tag "${ESP32_BUILD_IMAGE}:${IDF_VER}" "${ESP32_BUILD_IMAGE}:latest"
 
+      # The target is given in the environment, which wins over the settings
+      # files (config/build.env, or .env up to 3.1.1). The Rakefile adds each
+      # board's build defaults (Asterism, the mini configuration of the
+      # headless boards) from the target.
       - name: Build fmruby-core (ESP32-S3 / Retro)
         working-directory: fmruby-core
+        env:
+          FMRB_HW_TARGET: NARYAv3
         run: rake build:esp32
 
       - name: Stash the S3 build before the next build reuses build/
         working-directory: fmruby-core
         run: bash "$GITHUB_WORKSPACE/.github/scripts/stash-core-build.sh" build-s3
 
-      # The target comes from .env, which overrides the environment (a CLI
-      # FMRB_HW_TARGET would be silently ignored), so each build edits the
-      # file itself and checks that exactly one active target remains. The
-      # Rakefile adds each board's build defaults (Asterism, the mini
-      # configuration of the headless boards) from the target.
       - name: Build fmruby-core (ESP32-S3 / StickS3, headless)
         working-directory: fmruby-core
+        env:
+          FMRB_HW_TARGET: STICKS3
         run: |
-          bash "$GITHUB_WORKSPACE/.github/scripts/select-core-target.sh" STICKS3
           rake clean_all
           rake build:esp32
           bash "$GITHUB_WORKSPACE/.github/scripts/stash-core-build.sh" build-sticks3
 
       - name: Build fmruby-core (ESP32-S3 / AtomS3R, headless)
         working-directory: fmruby-core
+        env:
+          FMRB_HW_TARGET: ATOMS3R
         run: |
-          bash "$GITHUB_WORKSPACE/.github/scripts/select-core-target.sh" ATOMS3R
           rake clean_all
           rake build:esp32
           bash "$GITHUB_WORKSPACE/.github/scripts/stash-core-build.sh" build-atoms3r
 
       - name: Build fmruby-core (ESP32-P4 / Tab5)
         working-directory: fmruby-core
+        env:
+          FMRB_HW_TARGET: TAB5
         run: |
-          bash "$GITHUB_WORKSPACE/.github/scripts/select-core-target.sh" TAB5
           rake clean_all
           rake build:esp32
 

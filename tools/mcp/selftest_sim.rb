@@ -45,11 +45,18 @@ end
 
 # A repository whose CLI tools report what they were called with, so argument
 # handling can be checked without a sim behind them.
+# The target: the tracked default in config/build.env (Retro), overridden by
+# this machine's .env when hw_target is another one.
 def fake_repo(dir, hw_target: "TAB5")
   FileUtils.mkdir_p(File.join(dir, "tools"))
   FileUtils.mkdir_p(File.join(dir, "fmruby-core", "tools", "debug"))
-  File.write(File.join(dir, "fmruby-core", ".env"),
-             "# comment\nFMRB_HW_TARGET=#{hw_target}  # inline comment\n")
+  FileUtils.mkdir_p(File.join(dir, "fmruby-core", "config"))
+  File.write(File.join(dir, "fmruby-core", "config", "build.env"),
+             "# comment\nFMRB_HW_TARGET=NARYAv3\n#FMRB_HW_TARGET=TAB5\n")
+  if hw_target != "NARYAv3"
+    File.write(File.join(dir, "fmruby-core", ".env"),
+               "# comment\nFMRB_HW_TARGET=#{hw_target}  # inline comment\n")
+  end
   File.write(File.join(dir, "tools", "fmrb_input.rb"),
              "require 'json'\nputs JSON.generate(ARGV)\n")
   File.write(File.join(dir, "fmruby-core", "tools", "debug", "fmrb_dbg_client.py"),
@@ -168,12 +175,12 @@ Dir.mktmpdir("fmrb-mcp-sim") do |dir|
   end
 
   puts "  -- resolution --"
-  check("a Modern target expects 426x240") do
+  check("a Modern target (.env over config/build.env) expects 426x240") do
     [sim.send(:expected_size_s) == "426x240", sim.send(:expected_size_s)]
   end
   retro = FmrbMcp::Sim.new(repo_root: fake_repo(File.join(dir, "retro"), hw_target: "NARYAv3"),
                            state_dir: File.join(dir, "retro_state"))
-  check("a Retro target expects 320x240") do
+  check("a Retro target (the config/build.env default, no .env) expects 320x240") do
     [retro.send(:expected_size_s) == "320x240", retro.send(:expected_size_s)]
   end
   conf_dir = File.join(repo, "fmruby-core", "flash", "etc")
