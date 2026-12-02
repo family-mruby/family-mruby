@@ -11,7 +11,7 @@
 # One file, Ruby's standard library and stty only, so it can be copied to the
 # PC the board is plugged into and run there over ssh.
 #
-#   ruby tools/fmrb_serial_fs.rb [-p PORT] [--baud auto|N] [--wait S] <command>
+#   ruby tools/fmrb_serial_fs.rb [-p PORT] [--baud auto|N] [--wait S] [--settle S] <command>
 #
 #   info                          the board's answer to hello (board, name, firmware)
 #   ls     <path>
@@ -49,7 +49,11 @@
 # a ping gets through at; when none does, both sides fall back to 115200 on
 # their own. Every answer and every chunk carries a CRC-32 and is asked for
 # again when it does not match, so a line that drops or spoils bytes is slow,
-# not wrong. --baud 115200 stays where it is.
+# not wrong. When the faster speed stops getting answers mid-way, the tool
+# goes back to 115200 (the board does the same after 5 s without a command)
+# and carries on there. --baud 115200 stays where it is. --settle S first
+# lets a board that has just started finish its boot: it waits until the
+# log has been quiet for 2 s (at most S s).
 #
 # Exit status: 0 done, 1 the board refused or the transfer failed, 3 no board
 # answered on the port.
@@ -182,6 +186,8 @@ class FmrbSerialPort
 
   def lower_lines
     @io.ioctl(TIOCMBIC, [TIOCM_DTR_RTS].pack("i"))
+  rescue Errno::ENOTTY, Errno::EINVAL
+    nil # a pty (the tests, socat): no modem lines to lower
   rescue SystemCallError => e
     warn "serial: could not lower DTR/RTS (#{e.message}); the board may be held in reset"
   end
@@ -193,6 +199,7 @@ end
 class FmrbSerialFs
   class DeviceError < StandardError; end
   class NoBoard < StandardError; end
+  class NoAnswer < StandardError; end
 
   WRITE_CHUNK = 8192 # the board's SERIAL_FS_CHUNK_MAX
   READ_MAX = 65_536  # its SERIAL_FS_READ_MAX
@@ -200,6 +207,8 @@ class FmrbSerialFs
   DATA_LINE = 576    # bytes per data line sent (768 characters of base64)
   TRIES = 8
   BAUDS = [921_600, 460_800, 230_400].freeze
+  BASE_BAUD = 115_200
+  BAUD_IDLE = 5 # the board's SERIAL_FS_BAUD_IDLE_MS
 
   attr_reader :info, :port
 
@@ -213,6 +222,25 @@ class FmrbSerialFs
     @other_last = nil
     @other_error = nil
     @boots = 0
+  end
+
+  # Let a board that has just started finish its boot before the first
+  # command: read until the line has been quiet for 2 s, at most secs.
+  def settle(secs)
+    return if secs <= 0
+
+    t0 = @port.now
+    quiet_from = t0
+    while @port.now - t0 < secs
+      line = @port.gets([@port.now + 0.5, t0 + secs].min)
+      if line
+        quiet_from = @port.now
+        @other_lines += 1
+      elsif @port.now - quiet_from >= 2
+        break
+      end
+    end
+    @log.call(format("serial: waited %.0f s for the board to settle (%d lines)", @port.now - t0, @other_lines))
   end
 
   # Say hello until the board answers (it may be booting).
@@ -409,8 +437,33 @@ class FmrbSerialFs
   # one. Returns [fields after the seq, payload or nil]; raises DeviceError
   # with the board's reason on ERR.
   def request(cmd, *args, payload: false, data: nil)
+    request_once(cmd, *args, payload: payload, data: data)
+  rescue NoAnswer
+    raise DeviceError, "#{cmd}: no good answer after #{TRIES} tries (the line drops too much?)" \
+      if @port.baud <= BASE_BAUD || @in_fallback
+
+    # The faster speed stopped working: go back to the console's own. The
+    # board does the same after BAUD_IDLE s without a command.
+    @in_fallback = true
+    begin
+      @log.call("serial: no answer at #{@port.baud} baud; back to #{BASE_BAUD}")
+      @port.set_baud(BASE_BAUD)
+      sleep BAUD_IDLE + 1
+      @port.drain
+      connect(timeout: 10)
+      request_once(cmd, *args, payload: payload, data: data)
+    rescue NoAnswer
+      raise DeviceError, "#{cmd}: no good answer, at #{BASE_BAUD} baud either (the line drops too much?)"
+    ensure
+      @in_fallback = false
+    end
+  end
+
+  def request_once(cmd, *args, payload: false, data: nil)
     @retried = false
-    TRIES.times do |attempt|
+    # At a faster speed give up sooner: going back to 115200 is the cure.
+    tries = @port.baud > BASE_BAUD ? 3 : TRIES
+    tries.times do |attempt|
       @retried = attempt.positive?
       seq = next_seq
       args[2] = @read_chunk if cmd == "read" # smaller after a spoiled answer
@@ -447,7 +500,7 @@ class FmrbSerialFs
       end
       return [fields, nil]
     end
-    raise DeviceError, "#{cmd}: no good answer after #{TRIES} tries (the line drops too much?)"
+    raise NoAnswer, cmd
   end
 
   # Read lines until the status line of seq: its fields, or nil when the time
@@ -684,12 +737,14 @@ module FmrbSerialCli
     path = option(args, "-p") || option(args, "--port")
     baud = option(args, "--baud") || "auto"
     wait = (option(args, "--wait") || "60").to_f
+    settle = (option(args, "--settle") || "0").to_f
     force = args.delete("--force")
     cmd = args.shift or abort usage
     own_port = port.nil?
     port ||= FmrbSerialPort.new(path: path || default_port)
     log = ->(s) { puts s }
     fs = FmrbSerialFs.new(port, log: log)
+    fs.settle(settle)
     fs.connect(timeout: wait)
     if baud == "auto"
       fs.speed_up
@@ -785,7 +840,7 @@ module FmrbSerialCli
 
   def usage
     "usage: fmrb_serial_fs.rb [-p PORT] [--baud auto|N] [--wait S] " \
-      "info|ls|get|put|del|mkdir|md5|df|pull|push|backup|restore|reboot ..."
+      "[--settle S] info|ls|get|put|del|mkdir|md5|df|pull|push|backup|restore|reboot ..."
   end
 end
 
