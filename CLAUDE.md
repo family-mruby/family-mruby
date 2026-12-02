@@ -40,7 +40,7 @@ tools/mcp/README.md、経緯は doc/mcp_tools/。
 
 | 対象 | ツール |
 |---|---|
-| シリアル + flash (S3/Tab5) | serial_start / serial_log / serial_stop / flash |
+| シリアル + flash (S3/Tab5) | serial_start / serial_log / serial_stop / flash / board_power (USB ホスト PC のポートの電源) |
 | Tab5 遠隔 (WiFi) | tab5_ip / tab5_screenshot / tab5_input / tab5_app / tab5_fs |
 | Linux sim | sim_up / sim_down / sim_screenshot / sim_input / sim_app |
 | ブラウザ版 (wasm) | web_up / web_down / web_screenshot / web_input / web_app / web_fs / web_reload |
@@ -228,6 +228,12 @@ serial_start でシリアルを開きっぱなしにし、serial_log で読む�
   自分で通るのは**一度 usbipd で共有 (bind) 済みの機器に限る**。初めて繋ぐ機器は
   Windows の管理者権限で `usbipd bind` が要るので、そのときだけユーザに依頼する。
   `.env` の `VIDPID` に対象の VID:PID が入っていることも確かめる。
+  ボードが LAN の USB ホスト PC (Linux) に挿してあるときは、fmruby-core/.env.local
+  (git に入らない) の `USB_HOST` があれば `rake attach` が usbip でそちらから借りる
+  (Windows を通らないのでユーザの操作は要らない)。ポートの電源の入れ直し (本物の
+  POWERON) は MCP の `board_power` か `rake remote:power_cycle`。一覧は
+  `ruby fmruby-core/tools/fmrb_remote_usb.rb status`、導入は
+  fmruby-core/tools/remote_usb/README.md。
 
 ## ログの読み方 (常設計装)
 
