@@ -1,6 +1,6 @@
 # リリースの手順
 
-> 状態: 完了 | 更新: 2026-11-30 | 版の番号の上げ方、タグで動くリリースの CI (Web Installer のファーム 5 つと Linux の .deb)、漢字変換の辞書の添付 (手元)、Web Studio・Web Console・副次の置き場の更新、公開の確認。3.0.0 (2026-11-07) の時点の手順。3.1.1 (2026-11-28) で、直しだけの版の扱い・回帰の範囲の選び方・リリースノートの書き方を足した
+> 状態: 完了 | 更新: 2026-12-03 | 版の番号の上げ方、タグで動くリリースの CI (Web Installer のファーム 5 つと Linux の .deb)、漢字変換の辞書の添付 (手元)、Web Studio・Web Console・副次の置き場の更新、公開の確認。3.0.0 (2026-11-07) の時点の手順。3.1.1 (2026-11-28) で、直しだけの版の扱い・回帰の範囲の選び方・リリースノートの書き方を足した。3.2.0 (2026-12-02) で、手元で確かめるビルドを CI が見ないものだけにした
 
 Family mruby のリリースは、3 つのリポジトリ (直下の family-mruby・fmruby-core・
 fmruby-graphics-audio) にタグを打ち、直下のタグで CI を動かして公開する。
@@ -48,9 +48,14 @@ fmruby-graphics-audio) にタグを打ち、直下のタグで CI を動かし�
 3. fmruby-core の既定 (`config/build.env`、3.1.1 までは `.env`) の `ESP_IDF_VERSION` が
    リリースのイメージの版になる (CI が読む)。ターゲットは CI が各ビルドに `FMRB_HW_TARGET`
    を環境変数で渡す (設定のファイルより強い) ので、ファイルを書き換えなくてよい。
-4. 手元で CI と同じ順にビルドして確かめる: fmruby-core で `rake clean_all` →
-   `FMRB_HW_TARGET=NARYAv3 rake build:esp32`、`FMRB_HW_TARGET=TAB5` にして同じく (どちらも `FMRB_RELEASE=1` を付けると
-   リリースのビルドになる)、graphics-audio で `rake build:esp32`。
+4. **CI が見ないビルドだけを手元で確かめる**。開発のビルドの 4 機種 (NARYAv3・TAB5・ATOMS3R・STICKS3) と Linux は、
+   push すると fmruby-core の CI (build.yml) がビルドし、regress:full の `regress:size` も NARYAv3・TAB5 を作る。
+   どこも見ていないのは次の 2 つで、これだけを手元で作る (3.2.0 から。開発のビルドを一から作り直さない):
+   - リリースのビルド: fmruby-core で `FMRB_RELEASE=1 FMRB_HW_TARGET=NARYAv3 rake build:esp32` と、TAB5 で同じく
+     (タグの CI はこちらで作るので、落ちるとタグの後に気づく)。ターゲットを変えるときは `rake clean_all`。
+   - graphics-audio の `rake build:esp32` (CI が無い)。
+   - push の前の CI の結果は、push していないコミットを見ていない。push した後の CI を待ってからタグを打つ。
+     CI の Linux のジョブは、上流 (picoruby) の取得の 504 で落ちることがある。そのジョブだけ流し直す。
    - graphics-audio の storage の像は、`flash/` を `build/storage_root` に写して sim の書いたもの
      (`cache/` の中身・`home/`・`etc/audio_output_linux.txt`) を除いてから作る (e75c2c4、2026-11-28)。
      これより前は、手元の sim のキャッシュが像に入って溢れ (`LFS_ERR_NOSPC`)、3.1.0 と 3.1.1 で手元のビルドだけ落ちた。
