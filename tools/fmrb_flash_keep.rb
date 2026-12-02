@@ -61,9 +61,10 @@ module FmrbFlashKeep
   end
 
   def serial_hint(dir)
-    "Write it back over serial instead: in fmruby-core, " \
-      "`rake flash:keep_home_serial BACKUP=#{dir} STORAGE_ONLY=1` puts the new image's tree " \
-      "with this /home into the storage partition (the firmware is already written)."
+    "Write it back over serial instead (the firmware is already written): " \
+      "`ruby tools/fmrb_serial_fs.rb restore #{dir}`, then `ruby tools/fmrb_serial_fs.rb reboot` " \
+      "(firmware 3.2.0 or later). Older firmware: in fmruby-core, " \
+      "`rake flash:keep_home_serial READ_FLASH=1 BACKUP=#{dir} STORAGE_ONLY=1`."
   end
 
   def wait!(host, name, timeout, after_reboot: false, dir: nil)
@@ -142,7 +143,7 @@ module FmrbFlashKeep
       if (problem = image_wifi_problem(root))
         warn "not flashing: #{problem}, so the board would not come back on WiFi to have " \
              "its /home written back. Use `rake flash:keep_home_serial` (fmruby-core): it " \
-             "reads /home over serial and writes it into the new storage image."
+             "copies /home off over the serial line and writes it back after the flash."
         exit 3
       end
       fs = FmrbFs.new(host)
