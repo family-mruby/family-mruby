@@ -58,22 +58,52 @@ fmruby-core で `rake attach` を流す。`USB_HOST` があれば USB ホスト 
 借り、無ければ Windows の usbipd (一度も共有していない機器はユーザの管理者権限の
 `usbipd bind` が要る)。
 
-## Tab5 遠隔 (P2)
+## Modern の WiFi 遠隔 (P2)
 
-Modern (Tab5 / ESP32-P4) を WiFi で操作する。**どのツールも IP を必須引数に
-しない**。DHCP でブートごとに変わるので、解決 (mDNS) → `/status` で確認 →
-5 分キャッシュ → 応答しなくなったら捨てて引き直す、をサーバが持つ。
+Modern (ESP32-P4: Tab5・CoreP4X・NARYAv4 / P4-Nano) を WiFi で操作する。
+名前が `tab5_*` なのは Tab5 が最初だった名残で、互換のためそのまま。
+**どのツールも IP を必須引数にしない**。DHCP でブートごとに変わるので、
+解決 (mDNS) → `/status` で確認 → 5 分キャッシュ → 応答しなくなったら捨てて
+引き直す、をサーバが持つ。
 
 | tool | 動作 |
 |---|---|
-| `tab5_ip(ip?, refresh?, pair_code?)` | 住所を解決して `/status` を返す。切り分け用。`pair_code` はリリースのビルドの登録 (端末の Config > 遠隔操作 の番号) |
-| `tab5_screenshot(ip?)` | 画面 1 枚を **image content で返す** (ファイル経由不要)。JPEG はファイルにも残す |
-| `tab5_input(commands, ip?)` | `click X Y` `drag ...` `key ctrl+tab` `sleep MS` などを左から実行 |
-| `tab5_app(action, path?, pid?, ip?)` | `launch` (パス起動、pid を返す) / `ps` / `kill` |
-| `tab5_fs(action, device_path?, local_path?, force?, ip?, names?)` | `ls get put push pull mkdir del rmr df`、試験のアプリ `tests_push tests_clean tests_ls` (storage の像に入らない。fmruby-core doc/regression/usage.md 8.2)、`extra extra_remove` (walk_scroller など) |
-| `tab5_audio(action, level?, ip?)` | `get` / `mute` / `unmute` / `volume` (0-10)。devctl の `/audio/*` を叩く |
+| `tab5_ip(ip?, refresh?, pair_code?, board?)` | 住所を解決して `/status` を返す。切り分け用。notes に網にいる他の端末も出る。`pair_code` はリリースのビルドの登録 (端末の Config > 遠隔操作 の番号) |
+| `tab5_screenshot(ip?, board?)` | 画面 1 枚を **image content で返す** (ファイル経由不要)。JPEG はファイルにも残す |
+| `tab5_input(commands, ip?, board?)` | `click X Y` `drag ...` `key ctrl+tab` `sleep MS` などを左から実行 |
+| `tab5_app(action, path?, pid?, ip?, board?)` | `launch` (パス起動、pid を返す) / `ps` / `kill` |
+| `tab5_fs(action, device_path?, local_path?, force?, ip?, names?, board?)` | `ls get put push pull mkdir del rmr df`、試験のアプリ `tests_push tests_clean tests_ls` (storage の像に入らない。fmruby-core doc/regression/usage.md 8.2)、`extra extra_remove` (walk_scroller など) |
+| `tab5_audio(action, level?, ip?, board?)` | `get` / `mute` / `unmute` / `volume` (0-10)。devctl の `/audio/*` を叩く |
 
-- 座標はフレームバッファ系 **426x240** (窓の拡大率と無関係)。
+### 端末を選ぶ (`board`)
+
+家の LAN に Modern が何台もいると、どれも共有の名前 `fmruby.local` に答えるので、
+引数なしでは先に答えた 1 台に当たる。`board` で選ぶ:
+
+- **機種** (`"tab5"` `"corep4x"` `"naryav4"`): `/status` の `board` がそれの端末。
+  候補は mDNS の問い合わせ (端末が出している `_http._tcp`。Ruby だけで投げるので
+  avahi は要らず、WSL の mirrored でも通る) と、この PC が知っている名前
+  (`~/.config/fmrb/remote_tokens.json` の登録済みの端末、`devices.json`、
+  キャッシュ、シリアルログの `mDNS hostname:`)。どれも `/status` で確認してから使う。
+  問い合わせで何も返らない環境では、知っている名前を 1 つずつ引く (WSL では遅い)。
+  同じ機種が 2 台以上なら、それぞれのホスト名を並べたエラーになる — そのどれかを渡す。
+- **ホスト名** (`"fmruby-XXXXXX"` / `"fmruby-XXXXXX.local"`、WiFi MAC の下 3 バイト):
+  その 1 台。`/status` の `host` が違えば使わない。
+
+選んだ結果はセレクタごとに 5 分キャッシュする (DHCP で住所が他の端末に渡ったら
+捨てて探し直す)。結果の `board` に、答えた端末の機種とホスト名が入る。`ip` と
+`board` を両方渡すと、その住所の端末が選んだものでなければエラー。
+
+`board` なしは従来どおり (シリアルログの名前 → `fmruby.local`)。ただし答えたのが
+Tab5 でないときと、網に他の端末もいるときは notes にそう書く。1 セッションでは
+同じ `board` をすべての呼び出しに渡す。
+
+CLI の `tools/fmrb_rd_{ps,launch,kill,snap,input,fs}.rb` は HOST の位置に
+`--board 機種|fmruby-XXXXXX` (または `--board=...`) を書ける (先頭の語だけを見る)。
+選び方の本体は `tools/fmrb_rd_find.rb`。
+
+- 座標はフレームバッファ系 (窓の拡大率と無関係)。Tab5 は **426x240**
+  (高解像度の全画面アプリの間は 640x360)、端末ごとに違うので `frame_size` を見る。
 - `put` → `tab5_app launch` が**再 flash なしの開発ループ**。
 - **Retro (S3) は不可** (remote desktop が無い)。
 - 開発のビルド (`FMRB_DEV_REMOTE_CTL`、既定) は無認証で、信頼できる LAN 内が前提。
@@ -250,7 +280,9 @@ ruby tools/mcp/selftest.rb
   JSON-RPC だけであること、ブートログの読み (DL モード滞留をブートループと
   誤診しないこと)、子プロセス実行の失敗・タイムアウト。
 - Tab5 側 (`selftest_tab5.rb`): 偽の Tab5 を立てて実経路を通す。住所の
-  解決・キャッシュ・失効、image content が本物の JPEG であること、
+  解決・キャッシュ・失効、`board` での選択 (127.0.0.2・.3 に別の機種と同じ機種の
+  偽の端末を立て、機種・ホスト名での選択、セレクタごとのキャッシュ、ip との食い違い、
+  同じ機種が 2 台のエラー)、image content が本物の JPEG であること、
   `/app` の構造化、kernel kill の拒否、404 の診断、未知キーの明示エラー。
   **`unshare -rn` の中で走らせる** — エンドポイントは port 80 にあり、
   非特権では bind できないため。名前空間の中なら 127.0.0.1:80 は自分の
@@ -268,6 +300,10 @@ ruby tools/mcp/selftest.rb
   ポートを覚えること、`browser_ours: false` の down 拒否と force、
   `web_app` が `launch PATH` を渡して pid を読むこと・`/flash/` のパスと
   spawn 以外の action を断ること、7 ツールが並ぶこと。
+- 端末の選択 (`tools/fmrb_rd_find_test.rb`、網は偽物に差し替え): セレクタの
+  読み、mDNS の答えの読み (名前の圧縮つき)、機種での選択・2 台のエラー・
+  見つからないときに答えた端末を並べること、問い合わせが空のときの名前引き、
+  古い住所が他の端末に渡っていた場合、ホスト名での選択、CLI の `--board`。
 
 ## 掟
 
