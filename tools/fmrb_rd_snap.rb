@@ -1,14 +1,17 @@
 #!/usr/bin/env ruby
 # Grab one JPEG frame from the Tab5 remote desktop MJPEG stream.
 # Usage: ruby fmrb_rd_snap.rb HOST out.jpg
+#        ruby fmrb_rd_snap.rb --board corep4x out.jpg   (see fmrb_rd_find.rb)
 #
 # A release build shows its screen to a paired PC only (fmruby-core
 # doc/remote_guard): the token kept by fmrb_rd_token.rb goes with the request.
 require "socket"
 require_relative "fmrb_rd_token"
+require_relative "fmrb_rd_find"
 
-host = ARGV[0] or abort "usage: fmrb_rd_snap.rb HOST out.jpg"
-out = ARGV[1] or abort "usage: fmrb_rd_snap.rb HOST out.jpg"
+USAGE = "usage: fmrb_rd_snap.rb HOST|--board KIND|fmruby-XXXXXX out.jpg"
+host = FmrbRdFind.host_from_argv!(ARGV, USAGE)
+out = ARGV[0] or abort USAGE
 
 # The token stored for this address, or (after a 401) the one found by the
 # board's name: DHCP may have moved it since it was paired.

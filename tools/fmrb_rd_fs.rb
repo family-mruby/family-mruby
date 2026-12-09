@@ -1322,7 +1322,10 @@ end
 
 # Loaded by tools/fmrb_flash_keep.rb for the classes above; run only as a command.
 if $PROGRAM_NAME == __FILE__
-  host = ARGV.shift or abort "usage: fmrb_rd_fs.rb HOST [ls|get|put|del|mkdir|pull|push|rmr|backup|restore|sync|wait|reboot|rescan|df|tests|extra|pair|unpair ...]"
+  require_relative "fmrb_rd_find"
+  # --board KIND|fmruby-XXXXXX in place of HOST picks one of several boards
+  # (fmrb_rd_find.rb).
+  host = FmrbRdFind.host_from_argv!(ARGV, "usage: fmrb_rd_fs.rb HOST|--board KIND|fmruby-XXXXXX [ls|get|put|del|mkdir|pull|push|rmr|backup|restore|sync|wait|reboot|rescan|df|tests|extra|pair|unpair ...]")
   host = FmrbBoard.resolve(host) || abort("cannot resolve #{host}")
   fs = FmrbFs.new(host)
   if ARGV.empty?

@@ -3,6 +3,7 @@
 # Usage: ruby fmrb_rd_input.rb HOST cmd... where cmd is:
 #   click X Y | rclick X Y | dclick X Y | move X Y | drag X1 Y1 X2 Y2 |
 #   wheel N | key NAME | key ctrl+NAME | key alt+NAME | sleep MS
+# --board KIND|fmruby-XXXXXX instead of HOST picks a board (fmrb_rd_find.rb).
 #
 # A release build lets a paired PC in only (fmruby-core doc/remote_guard): the
 # token kept by fmrb_rd_token.rb goes with the handshake, and /auth is asked
@@ -11,8 +12,9 @@ require "socket"
 require "securerandom"
 require "base64"
 require_relative "fmrb_rd_http"
+require_relative "fmrb_rd_find"
 
-HOST = ARGV.shift or abort "usage: fmrb_rd_input.rb HOST cmds..."
+HOST = FmrbRdFind.host_from_argv!(ARGV, "usage: fmrb_rd_input.rb HOST|--board KIND|fmruby-XXXXXX cmds...")
 
 SCAN = { "tab" => 0x2B, "right" => 0x4F, "left" => 0x50, "up" => 0x52,
          "down" => 0x51, "esc" => 0x29, "enter" => 0x28, "space" => 0x2C,
