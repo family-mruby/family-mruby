@@ -26,6 +26,8 @@ require_relative "support"
 # The rd_* CLI tools and this server speak to the same HTTP endpoints; sharing
 # the client keeps one definition of "what the firmware answers".
 require_relative "../../fmrb_rd_http"
+# Which board, when several share the LAN (board: on every tab5_* tool).
+require_relative "../../fmrb_rd_find"
 
 module FmrbMcp
   # The board did not answer. Distinct from Error so resolution can retry once
@@ -65,36 +67,72 @@ module FmrbMcp
 
     # --- address ------------------------------------------------------------
 
-    # Returns { ip:, source:, status:, notes: }. Every other method starts here.
-    def resolve(explicit = nil, refresh: false)
+    # Returns { ip:, source:, board:, status:, notes: }. Every other method
+    # starts here.
+    #
+    # board: picks one of several boards on the LAN: a machine kind ("tab5",
+    # "corep4x", "naryav4") or a host name ("fmruby-XXXXXX[.local]"); see
+    # tools/fmrb_rd_find.rb. Each selector has its own cache entry. Without it
+    # the shared name is used as before, and the notes say when what answered
+    # is not a Tab5 or when other boards are on the network too.
+    def resolve(explicit = nil, refresh: false, board: nil)
       notes = []
+      sel = begin
+        FmrbRdFind.parse(board)
+      rescue FmrbRdFind::Error => e
+        raise Error, e.message
+      end
+      key = FmrbRdFind.key(board)
 
       if explicit && !explicit.empty?
         status = probe(explicit)
-        cache_ip(explicit, "argument")
-        return { ip: explicit, source: "argument", status: status, notes: notes }
+        if sel && !matches?(sel, status)
+          raise Error, "#{explicit} is #{label(status)}, not the board asked for (#{board})"
+        end
+        cache_ip(key, explicit, "argument", status)
+        return result(explicit, "argument", status, notes)
       end
 
       unless refresh
-        cached = read_cache
+        cached = read_cache(key)
         if cached
           begin
             status = probe(cached["ip"])
-            return { ip: cached["ip"], source: "cache (#{cached['source']})",
-                     status: status, notes: notes }
+            # DHCP can hand a board's old address to another board: a
+            # selector's entry holds only while the board there still is it.
+            if sel && !matches?(sel, status)
+              raise Tab5Unreachable, "it is now #{label(status)}"
+            end
+            return result(cached["ip"], "cache (#{cached['source']})", status, notes)
           rescue Tab5Unreachable => e
             # A cached address that stopped answering is worse than none: it
             # sends every later call to a device that is not there.
             notes << "cached #{cached['ip']} did not answer (#{e.message}); resolving again"
-            clear_cache
+            clear_cache(key)
           end
         end
       end
 
+      if sel
+        found = begin
+          FmrbRdFind.find(board, hints: hints)
+        rescue FmrbRdFind::Error => e
+          raise Error, "#{board}: #{e.message}"
+        end
+        status = probe(found[:ip])
+        notes << "board: #{board} picked #{label(status)} at #{found[:ip]} (#{found[:how]})"
+        unless found[:others].to_a.empty?
+          notes << "also on the network: #{found[:others].join(', ')}"
+        end
+        cache_ip(key, found[:ip], found[:how], status)
+        return result(found[:ip], found[:how], status, notes)
+      end
+
       ip, how = discover(notes)
       status = probe(ip)
-      cache_ip(ip, how)
-      { ip: ip, source: how, status: status, notes: notes }
+      cache_ip(key, ip, how, status)
+      default_notes(status, notes)
+      result(ip, how, status, notes)
     end
 
     # --- tools ---------------------------------------------------------------
@@ -102,18 +140,18 @@ module FmrbMcp
     # Trade the number shown on the board (Config > Remote control, a release
     # build) for a token kept in ~/.config/fmrb/remote_tokens.json; every
     # tab5_* tool then sends it.
-    def pair(code, ip: nil)
-      r = resolve(ip)
+    def pair(code, ip: nil, board: nil)
+      r = resolve(ip, board: board)
       got = FmrbRdToken.pair(r[:ip], code)
-      { ip: r[:ip], status: r[:status], notes: r[:notes],
+      { ip: r[:ip], board: r[:board], status: r[:status], notes: r[:notes],
         paired: got[:guard] == "free" ? "not needed: a development build" : got[:host],
         token_file: FmrbRdToken.path }
     rescue FmrbRdToken::Denied => e
       raise Error, "pairing refused: #{e.message}"
     end
 
-    def screenshot(ip: nil)
-      r = resolve(ip)
+    def screenshot(ip: nil, board: nil)
+      r = resolve(ip, board: board)
       # A board with no remote desktop ("mode":"none", its own small server)
       # may still hand out its raw frame buffer at /fb ("fb":true; the
       # AtomS3R). There is no stream to grab a JPEG from there.
@@ -130,7 +168,7 @@ module FmrbMcp
         raise Error, "could not grab a frame from #{r[:ip]}: #{res[:output].strip}"
       end
       jpeg = File.binread(out)
-      { ip: r[:ip], path: out, bytes: jpeg.bytesize,
+      { ip: r[:ip], board: r[:board], path: out, bytes: jpeg.bytesize,
         frame_size: jpeg_frame_size(jpeg), data: Base64.strict_encode64(jpeg),
         notes: r[:notes] }
     end
@@ -167,7 +205,7 @@ module FmrbMcp
       png = png_from_rgb565le(raw, w, h)
       out = File.join(@state_dir, "tab5_screen.png")
       File.binwrite(out, png)
-      { ip: r[:ip], path: out, bytes: png.bytesize, frame_size: "#{w}x#{h}",
+      { ip: r[:ip], board: r[:board], path: out, bytes: png.bytesize, frame_size: "#{w}x#{h}",
         mime_type: "image/png", data: Base64.strict_encode64(png), notes: r[:notes] }
     end
 
@@ -217,10 +255,10 @@ module FmrbMcp
       "#{FB_WIDTH}x#{FB_HEIGHT}"
     end
 
-    def input(commands, ip: nil)
+    def input(commands, ip: nil, board: nil)
       words = commands.to_s.split
       raise Error, "no commands given" if words.empty?
-      r = resolve(ip)
+      r = resolve(ip, board: board)
       res = Sub.run({}, ["ruby", File.join(tools_dir, "fmrb_rd_input.rb"), r[:ip], *words],
                     chdir: @repo_root, timeout: INPUT_TIMEOUT)
       unless res[:ok]
@@ -228,17 +266,17 @@ module FmrbMcp
       end
       # No frame size here: the screen can be 426x240 or 640x360, and only a
       # frame says which (tab5_screenshot). A fixed value would mislead.
-      { ip: r[:ip], sent: words.join(" "), output: res[:output].strip,
+      { ip: r[:ip], board: r[:board], sent: words.join(" "), output: res[:output].strip,
         notes: r[:notes] }
     end
 
-    def app(action:, path: nil, pid: nil, ip: nil)
-      r = resolve(ip)
+    def app(action:, path: nil, pid: nil, ip: nil, board: nil)
+      r = resolve(ip, board: board)
       case action
       when "ps"
         status, body = http(r[:ip], "GET", "/app/list")
         doc = parse_json(status, body, "/app/list")
-        { ip: r[:ip], apps: doc["apps"] || [], notes: r[:notes] }
+        { ip: r[:ip], board: r[:board], apps: doc["apps"] || [], notes: r[:notes] }
       when "launch"
         raise Error, "launch needs a path, e.g. /app/demo/spinel_hello.app.rb" if blank?(path)
         status, body = http(r[:ip], "POST", "/app/launch?path=#{FmrbRdHttp.query_path(path)}")
@@ -246,7 +284,7 @@ module FmrbMcp
         unless doc["ok"]
           raise Error, "launch of #{path} failed (HTTP #{status}): #{body}"
         end
-        { ip: r[:ip], launched: path, pid: doc["pid"], notes: r[:notes] }
+        { ip: r[:ip], board: r[:board], launched: path, pid: doc["pid"], notes: r[:notes] }
       when "kill"
         raise Error, "kill needs a pid (see action: \"ps\")" if pid.nil?
         status, body = http(r[:ip], "POST", "/app/kill?pid=#{pid.to_i}")
@@ -257,7 +295,7 @@ module FmrbMcp
         end
         doc = parse_json(status, body, "/app/kill")
         raise Error, "kill of pid #{pid} failed (HTTP #{status}): #{body}" unless doc["ok"]
-        { ip: r[:ip], killed: pid.to_i, notes: r[:notes] }
+        { ip: r[:ip], board: r[:board], killed: pid.to_i, notes: r[:notes] }
       else
         raise Error, "unknown action #{action.inspect} (launch|ps|kill)"
       end
@@ -265,8 +303,8 @@ module FmrbMcp
 
     # Mute and volume (fmruby-core doc/reference/audio_output.md). The board saves both in
     # its system_conf, so they hold across reboots and app-only flashes.
-    def audio(action:, level: nil, ip: nil)
-      r = resolve(ip)
+    def audio(action:, level: nil, ip: nil, board: nil)
+      r = resolve(ip, board: board)
       method, path =
         case action
         when "get"    then ["GET", "/audio/mute"]
@@ -289,11 +327,11 @@ module FmrbMcp
       end
       doc = parse_json(status, body, path) unless doc.is_a?(Hash)
       raise Error, "#{path} was refused (HTTP #{status}): #{body}" unless doc["ok"]
-      { ip: r[:ip], muted: doc["muted"], volume: doc["volume"], notes: r[:notes] }
+      { ip: r[:ip], board: r[:board], muted: doc["muted"], volume: doc["volume"], notes: r[:notes] }
     end
 
-    def fs(action:, device_path: nil, local_path: nil, force: false, ip: nil, names: nil)
-      r = resolve(ip)
+    def fs(action:, device_path: nil, local_path: nil, force: false, ip: nil, names: nil, board: nil)
+      r = resolve(ip, board: board)
       args, timeout = fs_args(action, device_path, local_path, force, names)
       args << "--force" if force && %w[pull push].include?(action)
 
@@ -317,7 +355,7 @@ module FmrbMcp
         raise Error, "fs #{action} failed#{res[:timed_out] ? ' (timed out)' : ''}: " \
                      "#{res[:output].strip}#{hint}"
       end
-      { ip: r[:ip], action: action, output: Sub.clamp(res[:output].strip, MAX_TEXT_BYTES),
+      { ip: r[:ip], board: r[:board], action: action, output: Sub.clamp(res[:output].strip, MAX_TEXT_BYTES),
         notes: notes }
     end
 
@@ -489,23 +527,9 @@ module FmrbMcp
       nil
     end
 
-    # mDNS has no single spelling. WSL has no avahi but can borrow the Windows
-    # resolver; a native Linux box usually has avahi behind getent.
+    # The resolvers (tools/fmrb_rd_find.rb holds the list).
     def resolvers(host = MDNS_NAME)
-      list = []
-      if wsl?
-        list << ["powershell mDNS", ["powershell.exe", "-NoProfile", "-Command",
-                                     "(Resolve-DnsName #{host} -ErrorAction SilentlyContinue | " \
-                                     "Where-Object Type -eq 'A').IPAddress"]]
-      end
-      list << ["getent", ["getent", "hosts", host]]
-      list << ["avahi", ["avahi-resolve", "-4", "-n", host]]
-      list
-    end
-
-    def wsl?
-      return true if ENV["WSL_DISTRO_NAME"]
-      File.exist?("/proc/sys/fs/binfmt_misc/WSLInterop")
+      FmrbRdFind.resolvers(host)
     end
 
     def unreachable_message(tried)
@@ -514,32 +538,102 @@ module FmrbMcp
       "serial capture is running, the boot log line " \
       "\"rd_http: Remote desktop ready: http://<IP>/\" carries the address, " \
       "and serial_log will show it. You can also pass the address directly " \
-      "as the `ip` argument, or name the board with FMRB_MCP_TAB5_HOST " \
-      "(each board answers to fmruby-XXXXXX.local as well as fmruby.local)."
+      "as the `ip` argument, or pick the board with `board` (a kind such as " \
+      "tab5 / corep4x / naryav4, or its fmruby-XXXXXX host name; each board " \
+      "answers to fmruby-XXXXXX.local as well as fmruby.local)."
+    end
+
+    # --- which board ----------------------------------------------------------
+
+    def result(ip, source, status, notes)
+      { ip: ip, source: source, board: label(status), status: status, notes: notes }
+    end
+
+    # "corep4x (fmruby-XXXXXX)" from a /status; firmware from before
+    # 2026-11-15 says neither.
+    def label(status)
+      return "unknown board" unless status.is_a?(Hash)
+      kind = status["board"] || "board"
+      status["host"] ? "#{kind} (#{status['host']})" : kind
+    end
+
+    def matches?(sel, status)
+      return false unless status.is_a?(Hash)
+      sel[:kind] ? status["board"] == sel[:kind] : status["host"] == sel[:host]
+    end
+
+    # What the cache and the serial log know, for FmrbRdFind to try first.
+    def hints
+      list = cache_doc["entries"].values.filter_map do |e|
+        e["host"] ? { host: e["host"], ip: e["ip"] } : nil
+      end
+      own = own_mdns_name
+      list << { host: FmrbRdFind.bare(own), ip: nil } if own
+      list
+    end
+
+    # Without board: say so when the shared name reached something other than
+    # a Tab5, or when other boards are on the network as well -- the shared
+    # name goes to whichever answers first.
+    def default_notes(status, notes)
+      kind = status.is_a?(Hash) ? status["board"] : nil
+      if kind && kind != "tab5"
+        notes << "the board that answered is #{label(status)}, not a Tab5; pass board: " \
+                 "\"tab5\" (or a host name) to choose another"
+      end
+      seen = FmrbRdFind.probe_all(FmrbRdFind.browse.select { |b| b[:ip] }.map { |b| b.merge(how: "mDNS browse") })
+      others = seen.reject { |b| status.is_a?(Hash) && b[:host] == status["host"] }
+      return if others.empty?
+      notes << "#{seen.size} boards answer on this network: " \
+               "#{seen.map { |b| FmrbRdFind.describe(b) }.join(', ')}. Without board: the " \
+               "shared name #{MDNS_SHARED} reaches whichever answers first; pass board: " \
+               "(a kind such as tab5 / corep4x / naryav4, or a host name) to choose"
+    rescue StandardError
+      nil
     end
 
     # --- cache ----------------------------------------------------------------
 
-    def read_cache
-      return nil unless File.exist?(ip_cache_file)
+    # { "entries" => { selector key => { ip, source, at, host, board } } };
+    # "" is the entry for no selector. A file from before board: holds one
+    # address at the top level: that is the "" entry.
+    def cache_doc
       doc = JSON.parse(File.read(ip_cache_file))
-      return nil unless doc["ip"] && doc["at"]
+      return { "entries" => { "" => doc } } if doc["ip"]
+      doc["entries"].is_a?(Hash) ? doc : { "entries" => {} }
+    rescue StandardError
+      { "entries" => {} }
+    end
+
+    def read_cache(key = "")
+      doc = cache_doc["entries"][key]
+      return nil unless doc && doc["ip"] && doc["at"]
       return nil if Time.now - Time.parse(doc["at"]) > CACHE_TTL
       doc
     rescue StandardError
       nil
     end
 
-    def cache_ip(ip, source)
-      File.write(ip_cache_file,
-                 JSON.pretty_generate("ip" => ip, "source" => source,
-                                      "at" => Time.now.iso8601))
+    def cache_ip(key, ip, source, status = nil)
+      doc = cache_doc
+      st = status.is_a?(Hash) ? status : {}
+      doc["entries"][key] = { "ip" => ip, "source" => source, "at" => Time.now.iso8601,
+                              "host" => st["host"], "board" => st["board"] }
+      File.write(ip_cache_file, JSON.pretty_generate(doc))
     rescue StandardError
       nil
     end
 
-    def clear_cache
-      File.unlink(ip_cache_file) rescue nil
+    def clear_cache(key = "")
+      doc = cache_doc
+      doc["entries"].delete(key)
+      if doc["entries"].empty?
+        File.unlink(ip_cache_file)
+      else
+        File.write(ip_cache_file, JSON.pretty_generate(doc))
+      end
+    rescue StandardError
+      nil
     end
   end
 end

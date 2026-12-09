@@ -469,16 +469,28 @@ def flash_keep_home_serial(why)
   result
 end
 
-# --- Tab5 (Modern / ESP32-P4) over WiFi ------------------------------------
+# --- Modern boards (ESP32-P4) over WiFi -------------------------------------
 #
-# None of these take a required address: the board is on DHCP, so a hard-coded
-# IP is a bug waiting to happen. They resolve it, check it against the board's
-# own /status, and cache it for five minutes.
+# Named tab5_* because the Tab5 came first; they drive any Modern board with
+# the remote desktop (Tab5, CoreP4X, NARYAv4 / P4-Nano). None of these take a
+# required address: the board is on DHCP, so a hard-coded IP is a bug waiting
+# to happen. They resolve it, check it against the board's own /status, and
+# cache it for five minutes -- per board: selector (tools/fmrb_rd_find.rb).
 
 TAB5_NOTE = <<~NOTE
-  This is the Tab5 (Modern, ESP32-P4) only. The Retro board (NARYA/S3) has no
+  These tools drive any Modern board (ESP32-P4: Tab5, CoreP4X, NARYAv4 /
+  P4-Nano); the names say tab5 for history. The Retro board (NARYA/S3) has no
   remote desktop and cannot be driven this way -- use the Linux simulation, or
   ask the user to press the keys.
+
+  Several boards can share the network, and all of them answer the shared
+  name fmruby.local, so without `board` you get whichever answers first (the
+  notes say when that is not a Tab5, or when others are there too). Pass
+  board: a machine kind ("tab5", "corep4x", "naryav4": the board whose
+  /status says that) or a host name ("fmruby-XXXXXX", each board's own
+  mDNS name), and use the same value on every call of a session. A kind
+  that several boards share is an error listing their host names; pick one.
+  The result's `board` says which board answered.
 
   A development build (FMRB_DEV_REMOTE_CTL, the default) answers anyone on the
   network. A release build answers a paired PC only: when a tool says 401,
@@ -497,10 +509,11 @@ NOTE
 
 TAB5_IP = MCP::Tool.define(
   name: "tab5_ip",
-  title: "Find the Tab5 on the network",
+  title: "Find a Modern board on the network",
   description: <<~DESC,
     Resolve the board's address and confirm it is answering, returning what
-    its own /status says (ip, whether it is streaming, fps, kbps).
+    its own /status says (ip, board kind, host name, whether it is streaming,
+    fps, kbps).
 
     You rarely need to call this: every other tab5_* tool resolves the address
     itself. Reach for it when one of them cannot find the board and you want
@@ -512,8 +525,15 @@ TAB5_IP = MCP::Tool.define(
     address that stops answering is thrown away and resolved again rather than
     retried, because DHCP hands the board a different one on every boot.
 
+    board: "corep4x" (a kind) or "fmruby-XXXXXX" (a host name) picks one
+    board when several are on the network: the boards are found by an mDNS
+    query for the service they advertise and by the names this PC already
+    knows, and the one whose /status matches is used (cached per selector).
+    The notes list the other boards that answered, so tab5_ip with no
+    arguments is also the way to see what is on the network.
+
     refresh: true skips the cache. ip: "1.2.3.4" pins an address for this call
-    (it is still checked before use).
+    (it is still checked before use, and against board when both are given).
 
     pair_code: "123456" pairs this PC with a release build: the number the
     board shows in Config > Remote control > Pair a PC (the user reads it to
@@ -526,32 +546,34 @@ TAB5_IP = MCP::Tool.define(
   input_schema: {
     properties: {
       ip: { type: "string", description: "use this address instead of resolving" },
+      board: { type: "string", description: "which board: a machine kind (tab5, corep4x, naryav4) or a host name (fmruby-XXXXXX); default: the shared name" },
       refresh: { type: "boolean", description: "ignore the cached address (default false)" },
       pair_code: { type: "string", description: "the number shown in Config > Remote control > Pair a PC on a release build" },
     },
     required: [],
   },
-) do |ip: nil, refresh: false, pair_code: nil, server_context: nil, **_extra|
+) do |ip: nil, refresh: false, pair_code: nil, board: nil, server_context: nil, **_extra|
   respond do
     if pair_code && !pair_code.to_s.empty?
-      TAB5.pair(pair_code.to_s, ip: ip)
+      TAB5.pair(pair_code.to_s, ip: ip, board: board)
     else
-      TAB5.resolve(ip, refresh: refresh)
+      TAB5.resolve(ip, refresh: refresh, board: board)
     end
   end
 end
 
 TAB5_SCREENSHOT = MCP::Tool.define(
   name: "tab5_screenshot",
-  title: "See the Tab5's screen",
+  title: "See a Modern board's screen",
   description: <<~DESC,
     Grab one frame from the board's screen and return it as an image, so you
     can look at it directly instead of saving a file and opening it.
 
-    The frame is 426x240 -- the frame buffer, which is also the coordinate
-    system tab5_input uses, whatever size the picture looks on screen. While a
-    fullscreen app is in the high-resolution mode it is 640x360 instead;
-    frame_size in the text part says which. The
+    The frame is the frame buffer, which is also the coordinate system
+    tab5_input uses, whatever size the picture looks on screen: 426x240 on a
+    Tab5, 640x360 while a fullscreen app is in the high-resolution mode (and
+    on a board whose screen is set to that size, such as the P4-Nano by
+    default), 480x480 on the CoreP4X; frame_size in the text part says which. The
     JPEG is also written to a file (the path comes back in the text part) for
     tools that want the bytes, such as fmrb_pngdiff.rb.
 
@@ -569,12 +591,15 @@ TAB5_SCREENSHOT = MCP::Tool.define(
   DESC
   annotations: { read_only_hint: true, destructive_hint: false, open_world_hint: true },
   input_schema: {
-    properties: { ip: { type: "string", description: "use this address instead of resolving" } },
+    properties: {
+      ip: { type: "string", description: "use this address instead of resolving" },
+      board: { type: "string", description: "which board: a machine kind (tab5, corep4x, naryav4) or a host name (fmruby-XXXXXX); default: the shared name" },
+    },
     required: [],
   },
-) do |ip: nil, server_context: nil, **_extra|
+) do |ip: nil, board: nil, server_context: nil, **_extra|
   begin
-    shot = TAB5.screenshot(ip: ip)
+    shot = TAB5.screenshot(ip: ip, board: board)
     MCP::Tool::Response.new([
       { type: "image", data: shot[:data], mimeType: shot[:mime_type] || "image/jpeg" },
       { type: "text", text: JSON.pretty_generate(shot.reject { |k, _| k == :data || k == :mime_type }) },
@@ -589,7 +614,7 @@ end
 
 TAB5_INPUT = MCP::Tool.define(
   name: "tab5_input",
-  title: "Click and type on the Tab5",
+  title: "Click and type on a Modern board",
   description: <<~DESC,
     Send mouse and keyboard events to the board. They join the firmware's
     normal input path, so global hotkeys work too (Ctrl+Q quits an app,
@@ -610,9 +635,10 @@ TAB5_INPUT = MCP::Tool.define(
     not the one under the pointer.
 
     Coordinates are frame-buffer coordinates, the same system
-    tab5_screenshot returns -- unrelated to how large the window looks. That
-    is 426x240, or 640x360 while a fullscreen app is in the high-resolution
-    mode (the editor, and apps whose .app.toml says fullscreen_hires); the
+    tab5_screenshot returns -- unrelated to how large the window looks. On a
+    Tab5 that is 426x240, or 640x360 while a fullscreen app is in the
+    high-resolution mode (the editor, and apps whose .app.toml says
+    fullscreen_hires); other boards have their own sizes. The
     frame_size of a fresh tab5_screenshot says which. The board clamps
     to the current size and does not scale, so coordinates meant for the
     other size land in the wrong place.
@@ -638,16 +664,17 @@ TAB5_INPUT = MCP::Tool.define(
     properties: {
       commands: { type: "string", description: "e.g. \"click 6 5 sleep 300 key enter\"" },
       ip: { type: "string", description: "use this address instead of resolving" },
+      board: { type: "string", description: "which board: a machine kind (tab5, corep4x, naryav4) or a host name (fmruby-XXXXXX); default: the shared name" },
     },
     required: ["commands"],
   },
-) do |commands:, ip: nil, server_context: nil, **_extra|
-  respond { TAB5.input(commands, ip: ip) }
+) do |commands:, ip: nil, board: nil, server_context: nil, **_extra|
+  respond { TAB5.input(commands, ip: ip, board: board) }
 end
 
 TAB5_APP = MCP::Tool.define(
   name: "tab5_app",
-  title: "Start, list and stop apps on the Tab5",
+  title: "Start, list and stop apps on a Modern board",
   description: <<~DESC,
     Drive apps by path instead of through the launcher: no menu, no scrolling
     to the right row, nothing that breaks when the list moves.
@@ -672,16 +699,17 @@ TAB5_APP = MCP::Tool.define(
       path: { type: "string", description: "app path for launch, e.g. /app/demo/spinel_hello.app.rb" },
       pid: { type: "integer", description: "pid for kill (from action: ps)" },
       ip: { type: "string", description: "use this address instead of resolving" },
+      board: { type: "string", description: "which board: a machine kind (tab5, corep4x, naryav4) or a host name (fmruby-XXXXXX); default: the shared name" },
     },
     required: ["action"],
   },
-) do |action:, path: nil, pid: nil, ip: nil, server_context: nil, **_extra|
-  respond { TAB5.app(action: action, path: path, pid: pid, ip: ip) }
+) do |action:, path: nil, pid: nil, ip: nil, board: nil, server_context: nil, **_extra|
+  respond { TAB5.app(action: action, path: path, pid: pid, ip: ip, board: board) }
 end
 
 TAB5_FS = MCP::Tool.define(
   name: "tab5_fs",
-  title: "Move files to and from the Tab5",
+  title: "Move files to and from a Modern board",
   description: <<~DESC,
     Read and write the board's filesystem over WiFi.
 
@@ -741,12 +769,14 @@ TAB5_FS = MCP::Tool.define(
       local_path: { type: "string", description: "path on this machine" },
       force: { type: "boolean", description: "for pull/push: copy even when sizes match" },
       ip: { type: "string", description: "use this address instead of resolving" },
+      board: { type: "string", description: "which board: a machine kind (tab5, corep4x, naryav4) or a host name (fmruby-XXXXXX); default: the shared name" },
     },
     required: ["action"],
   },
-) do |action:, device_path: nil, local_path: nil, force: false, ip: nil, names: nil, server_context: nil, **_extra|
+) do |action:, device_path: nil, local_path: nil, force: false, ip: nil, names: nil, board: nil, server_context: nil,
+    **_extra|
   respond { TAB5.fs(action: action, device_path: device_path, local_path: local_path,
-                    force: force, ip: ip, names: names) }
+                    force: force, ip: ip, names: names, board: board) }
 end
 
 TAB5_AUDIO = MCP::Tool.define(
@@ -771,7 +801,7 @@ TAB5_AUDIO = MCP::Tool.define(
     (unmuted) -- the boot after it makes sound; flash app_only to keep them.
 
     Works on any board whose firmware has the development remote control and
-    is new enough to have /audio (both Modern boards: Tab5 and NARYAv4).
+    is new enough to have /audio (the Modern boards: Tab5, CoreP4X, NARYAv4).
 
     #{TAB5_NOTE}
   DESC
@@ -783,11 +813,12 @@ TAB5_AUDIO = MCP::Tool.define(
       level: { type: "integer", minimum: 0, maximum: 10,
                description: "for volume: 0 (silence) to 10" },
       ip: { type: "string", description: "use this address instead of resolving" },
+      board: { type: "string", description: "which board: a machine kind (tab5, corep4x, naryav4) or a host name (fmruby-XXXXXX); default: the shared name" },
     },
     required: ["action"],
   },
-) do |action:, level: nil, ip: nil, server_context: nil, **_extra|
-  respond { TAB5.audio(action: action, level: level, ip: ip) }
+) do |action:, level: nil, ip: nil, board: nil, server_context: nil, **_extra|
+  respond { TAB5.audio(action: action, level: level, ip: ip, board: board) }
 end
 
 # --- Linux simulation (docker) ---------------------------------------------
@@ -1590,16 +1621,21 @@ server = MCP::Server.new(
   version: "0.1.0",
   instructions: <<~TXT,
     Device tools for the Family mruby boards: the serial line and flashing for
-    both of them, and remote control of the Tab5 (Modern, ESP32-P4) over WiFi.
+    both of them, and remote control of the Modern boards (ESP32-P4: Tab5,
+    CoreP4X, NARYAv4) over WiFi.
 
     Serial: serial_start once at the beginning, then serial_log whenever you
     want to look, and flash when you have a new build. Do not stop and restart
     the capture just to read it -- reopening the port resets the board and you
     lose the evidence.
 
-    Tab5 over WiFi: tab5_app launches and stops apps by path, tab5_screenshot
-    shows the screen, tab5_input clicks and types, tab5_fs moves files. None of
-    them need an address; it is resolved and re-resolved for you. When the
+    Modern boards over WiFi (the tools are named tab5_* for history):
+    tab5_app launches and stops apps by path, tab5_screenshot shows the
+    screen, tab5_input clicks and types, tab5_fs moves files. None of them
+    need an address; it is resolved and re-resolved for you. With several
+    boards on the network, pass board: (a kind such as "tab5", "corep4x",
+    "naryav4", or a host name "fmruby-XXXXXX") on every call; without it
+    the shared name reaches whichever board answers first. When the
     board stops answering these, it has usually crashed and taken WiFi with
     it -- look at the serial log. tab5_audio mutes the board or sets its
     volume; the user may be on a call, so mute before launching anything

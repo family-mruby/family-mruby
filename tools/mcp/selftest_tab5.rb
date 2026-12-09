@@ -49,8 +49,13 @@ class FakeTab5
   PAIR_CODE = "123456"
   TOKEN = "00112233445566778899aabbccddeeff"
 
-  def initialize(port = 80)
-    @server = TCPServer.new("127.0.0.1", port)
+  # bind/board/host: a second or third board on the same LAN (127.0.0.2 and
+  # up are loopback too, inside the namespace).
+  def initialize(port = 80, bind: "127.0.0.1", board: "tab5", host: "fmruby-abc123")
+    @bind = bind
+    @board = board
+    @host = host
+    @server = TCPServer.new(bind, port)
     @release_mode = false
     @guard = nil
     @pairing = true
@@ -91,8 +96,8 @@ class FakeTab5
 
     case [method, path]
     when %w[GET /status]
-      json(c, '{"ip":"127.0.0.1","mode":"mjpeg","streaming":false,"fps":15.0,"kbps":420,' \
-              '"board":"tab5","host":"fmruby-abc123"' +
+      json(c, %({"ip":"#{@bind}","mode":"mjpeg","streaming":false,"fps":15.0,"kbps":420,) +
+              %("board":"#{@board}","host":"#{@host}") +
               (@guard ? %(,"guard":"#{@guard}") : "") + "}")
     when %w[GET /auth]
       return not_found(c) unless @guard
@@ -240,6 +245,9 @@ Dir.mktmpdir("fmrb-mcp-tab5") do |dir|
   # of finding the real Tab5 that may be sitting on the developer's desk.
   env = { "FMRB_MCP_STATE_DIR" => dir,
           "FMRB_MCP_TAB5_HOST" => "fmrb-selftest-nosuch.local",
+          # No mDNS query out of here: the boards are the fakes below, found
+          # by the names this "PC" knows (devices.json in FMRB_CONFIG_DIR).
+          "FMRB_RD_NO_BROWSE" => "1",
           # The PC's tokens (tools/fmrb_rd_token.rb), away from the real ones.
           "FMRB_CONFIG_DIR" => File.join(dir, "config") }
   srv = Srv.new(env)
@@ -412,6 +420,58 @@ Dir.mktmpdir("fmrb-mcp-tab5") do |dir|
     [err == true && m.include?("A PC paired before needs nothing more"), m]
   end
   fake.guard = nil
+
+  puts "  -- several boards: board: picks one --"
+  conf = File.join(dir, "config")
+  Dir.mkdir(conf, 0o700) unless Dir.exist?(conf)
+  File.write(File.join(conf, "devices.json"), JSON.generate(
+    "devices" => { "a" => { "host" => "fmruby-abc123", "ip" => "127.0.0.1" },
+                   "b" => { "host" => "fmruby-def456", "ip" => "127.0.0.2" },
+                   "c" => { "host" => "fmruby-aaa111", "ip" => "127.0.0.3" } }
+  ))
+  core = FakeTab5.new(bind: "127.0.0.2", board: "corep4x", host: "fmruby-def456")
+  doc, err = payload(srv.call("tab5_ip", { board: "corep4x" }))
+  check("a kind picks the board whose /status says it") do
+    [!err && doc["ip"] == "127.0.0.2" && doc["board"] == "corep4x (fmruby-def456)", doc.inspect]
+  end
+  check("and the notes name the other board on the network") do
+    [doc["notes"].to_a.join(" ").include?("tab5 (fmruby-abc123)"), doc["notes"].inspect]
+  end
+  doc, err = payload(srv.call("tab5_ip", { board: "corep4x" }))
+  check("the choice is cached per selector") do
+    [!err && doc["ip"] == "127.0.0.2" && doc["source"].to_s.start_with?("cache"), doc.inspect]
+  end
+  doc, err = payload(srv.call("tab5_ip", { board: "fmruby-abc123.local" }))
+  check("a host name picks that board") { [!err && doc["ip"] == "127.0.0.1", doc.inspect] }
+  doc, err = payload(srv.call("tab5_app", { action: "ps", board: "corep4x" }))
+  check("the other tools take board: too and say which board answered") do
+    [!err && doc["board"].to_s.start_with?("corep4x") && doc["apps"].is_a?(Array), doc.inspect]
+  end
+  res = srv.call("tab5_screenshot", { board: "fmruby-def456" })
+  check("screenshot by host name") do
+    [res.dig("result", "content").any? { |c| c["type"] == "image" }, res.inspect[0, 300]]
+  end
+  doc, err = payload(srv.call("tab5_ip", { ip: "127.0.0.2", board: "tab5" }))
+  check("an ip that is not the board asked for is refused") do
+    [err == true && doc["message"].to_s.include?("not the board asked for"), doc.inspect]
+  end
+  doc, err = payload(srv.call("tab5_ip", { board: "tab 5!" }))
+  check("a selector that is neither kind nor host name is refused") do
+    [err == true && doc["message"].to_s.include?("neither a machine kind"), doc.inspect]
+  end
+  twin = FakeTab5.new(bind: "127.0.0.3", board: "tab5", host: "fmruby-aaa111")
+  doc, err = payload(srv.call("tab5_ip", { board: "tab5", refresh: true }))
+  check("a kind two boards share is an error naming both host names") do
+    m = doc["message"].to_s
+    [err == true && m.include?("fmruby-abc123") && m.include?("fmruby-aaa111"), m]
+  end
+  twin.stop
+  core.stop
+  doc, err = payload(srv.call("tab5_ip", { board: "corep4x" }))
+  check("a cached board that went away is looked for again, not reused") do
+    [err == true && doc["message"].to_s.include?("corep4x"), doc.inspect]
+  end
+  File.unlink(File.join(conf, "devices.json"))
 
   puts "  -- registration and stdout purity --"
   listed = srv.request("tools/list").dig("result", "tools").map { |t| t["name"] }.sort
