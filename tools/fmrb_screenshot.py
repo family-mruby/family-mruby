@@ -28,6 +28,9 @@ LAYOUT_VERSION = 2
 FB_MAX_W = 640
 FB_MAX_H = 360
 FB_SIZE = FB_MAX_W * FB_MAX_H
+# The tallest screen (FMRB_SHM_MAX_HEIGHT): the CoreP4X's 480x480, which has
+# the slot's number of pixels in another shape (fmruby-core doc/corep4x).
+FB_MAX_HEIGHT = 480
 
 # fmrb_shm_t offsets (natural C alignment, no packing):
 #   0: u32 ready_magic, 4: u8 display_initialized, 5: u8 shutdown_requested,
@@ -81,7 +84,7 @@ def read_shm():
     buf = (write_index & 1) ^ 1
     width, = struct.unpack_from("<H", data, FRAME_W_OFF + 2 * buf)
     height, = struct.unpack_from("<H", data, FRAME_H_OFF + 2 * buf)
-    if not (0 < width <= FB_MAX_W and 0 < height <= FB_MAX_H
+    if not (0 < width <= FB_MAX_W and 0 < height <= FB_MAX_HEIGHT
             and width * height <= FB_SIZE):
         return None
     off = FB_OFF + buf * FB_SIZE

@@ -800,7 +800,9 @@ SIM_NOTE = <<~NOTE
 
   Coordinates and resolution follow the hardware target (FMRB_HW_TARGET in
   fmruby-core/.env, else config/build.env):
-  Retro (NARYAv3 and friends) is 320x240, Modern (TAB5, NARYAv4) is 426x240.
+  Retro (NARYAv3 and friends) is 320x240, Modern (TAB5, NARYAv4) is 426x240
+  (640x360 or 480x480 when flash/etc/system_conf.toml asks for it; 480x480 is
+  the CoreP4X's square screen and has no high-resolution mode).
   sim_up reports the size it actually came up at. On Modern, while a
   fullscreen app in the high-resolution mode is on top (the editor in
   fullscreen, and apps whose .app.toml says fullscreen_hires, e.g. mahjong),

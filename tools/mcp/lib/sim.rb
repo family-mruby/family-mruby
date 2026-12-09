@@ -44,11 +44,12 @@ module FmrbMcp
     SHOT_TIMEOUT = 60
     INPUT_TIMEOUT = 180
     APP_TIMEOUT = 60
-    MODERN_TARGETS = %w[TAB5 NARYAv4].freeze
-    # Modern's two resolutions (fmruby-core doc/modern_resolution): the sim
-    # comes up at the one its system_conf asks for, 426x240 unless 640x360
-    # was chosen in Config; the kernel boots any other value as 426x240.
-    MODERN_SIZES = [[426, 240], [640, 360]].freeze
+    MODERN_TARGETS = %w[TAB5 NARYAv4 COREP4X].freeze
+    # Modern's resolutions (fmruby-core doc/modern_resolution, doc/corep4x):
+    # the sim comes up at the one its system_conf asks for, 426x240 unless
+    # 640x360 was chosen in Config or 480x480 (the CoreP4X's square screen)
+    # was written there; the kernel boots any other value as 426x240.
+    MODERN_SIZES = [[426, 240], [640, 360], [480, 480]].freeze
     RETRO_SIZE = [320, 240].freeze
     ELF_X86_64 = 0x3E             # e_machine
     MAX_TEXT_BYTES = 60 * 1024
