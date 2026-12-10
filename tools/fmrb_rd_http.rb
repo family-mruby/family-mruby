@@ -4,7 +4,7 @@
 # The endpoints are plain HTTP and answer JSON, so curl works just as well --
 # these exist to be short to type, not to hide anything:
 #
-#   curl -X POST "http://<IP>/app/launch?path=/app/modern/mic_spectrum.app.rb"
+#   curl -X POST "http://<IP>/app/launch?path=/app/demo/kamon.app.rb"
 #
 # A development build answers anyone. A release build answers a paired PC
 # only (fmruby-core doc/remote_guard): the token kept by tools/fmrb_rd_token.rb
