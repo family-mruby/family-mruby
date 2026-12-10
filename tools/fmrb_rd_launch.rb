@@ -1,6 +1,6 @@
 #!/usr/bin/env ruby
 # Start an app on a Tab5 by path, over WiFi.
-# Usage: ruby fmrb_rd_launch.rb HOST /app/demo/kamon.app.rb
+# Usage: ruby fmrb_rd_launch.rb HOST /app/demo/mml.app.rb
 #        (--board KIND|fmruby-XXXXXX instead of HOST picks a board: fmrb_rd_find.rb)
 #
 # The point of this is that the alternative -- menu, Launcher, scroll to the
@@ -10,7 +10,7 @@ require_relative "fmrb_rd_http"
 require_relative "fmrb_rd_find"
 
 USAGE = "usage: fmrb_rd_launch.rb HOST|--board KIND|fmruby-XXXXXX PATH\n" \
-        "  e.g. fmrb_rd_launch.rb 192.0.2.13 /app/demo/kamon.app.rb"
+        "  e.g. fmrb_rd_launch.rb 192.0.2.13 /app/demo/mml.app.rb"
 host = FmrbRdFind.host_from_argv!(ARGV, USAGE)
 path = ARGV[0] or abort USAGE
 
