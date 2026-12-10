@@ -1,9 +1,10 @@
 name: Release Firmware to Installer
 
-# Builds the ESP32 firmwares (fmruby-core for NARYAv3, StickS3, AtomS3R and
-# Tab5; fmruby-graphics-audio) on a semver-style tag push and stages them into
-# the family-mruby-installer repo. The Linux packages (.deb, amd64 and arm64)
-# are built beside them and attached to this repository's GitHub release.
+# Builds the ESP32 firmwares (fmruby-core for NARYAv3, StickS3, AtomS3R,
+# CoreP4X and Tab5; fmruby-graphics-audio) on a semver-style tag push and
+# stages them into the family-mruby-installer repo. The Linux packages
+# (.deb, amd64 and arm64) are built beside them and attached to this
+# repository's GitHub release.
 #
 # Build environment matches local development and the per-repo CI:
 #   - Uses the prebuilt ghcr.io/family-mruby/fmruby-esp32-build image
@@ -140,6 +141,25 @@ jobs:
           rake build:esp32
           bash "$GITHUB_WORKSPACE/.github/scripts/stash-core-build.sh" build-atoms3r
 
+      # The CoreP4X speaks esp-hosted 2.x to its C6 add-on: the top-level
+      # CMakeLists.txt picks that line from FMRB_HW_TARGET and solves it into
+      # a lock of its own (dependencies.hosted2.lock), so the Tab5 build
+      # after it is solved as before. A fmruby-core from before the CoreP4X
+      # (a version run again by hand) has no such board: skipped, and the
+      # staging leaves it out.
+      - name: Build fmruby-core (ESP32-P4 / CoreP4X)
+        working-directory: fmruby-core
+        env:
+          FMRB_HW_TARGET: COREP4X
+        run: |
+          if ! grep -q "'COREP4X'" rakelib/build.rake; then
+            echo "This fmruby-core has no CoreP4X board; not built"
+            exit 0
+          fi
+          rake clean_all
+          rake build:esp32
+          bash "$GITHUB_WORKSPACE/.github/scripts/stash-core-build.sh" build-corep4x
+
       - name: Build fmruby-core (ESP32-P4 / Tab5)
         working-directory: fmruby-core
         env:
@@ -179,6 +199,7 @@ jobs:
           cd installer
           FMRUBY_CORE_BUILD="$GITHUB_WORKSPACE/fmruby-core/build-s3" \
           FMRUBY_CORE_TAB5_BUILD="$GITHUB_WORKSPACE/fmruby-core/build" \
+          FMRUBY_CORE_COREP4X_BUILD="$GITHUB_WORKSPACE/fmruby-core/build-corep4x" \
           FMRUBY_CORE_STICKS3_BUILD="$GITHUB_WORKSPACE/fmruby-core/build-sticks3" \
           FMRUBY_CORE_ATOMS3R_BUILD="$GITHUB_WORKSPACE/fmruby-core/build-atoms3r" \
           FMRUBY_GFX_BUILD="$GITHUB_WORKSPACE/fmruby-graphics-audio/build" \

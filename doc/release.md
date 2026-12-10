@@ -13,7 +13,7 @@ fmruby-graphics-audio) にタグを打ち、直下のタグで CI を動かし�
 |---|---|---|
 | Web Installer | family-mruby-installer リポジトリ (GitHub Pages) | 直下の `.github/workflows/release-installer.yml` |
 | ファーム: Retro | NARYAv3 の core (ESP32-S3) と WROVER (fmruby-graphics-audio) | 同上 |
-| ファーム: Modern | Tab5 (ESP32-P4) | 同上 |
+| ファーム: Modern | Tab5・CoreP4X (ESP32-P4) | 同上 |
 | ファーム: Headless | StickS3・AtomS3R (ESP32-S3) | 同上 |
 | Linux 版 | 直下のリポジトリの GitHub リリースに `.deb` (amd64・arm64) | 同上の linux-deb・github-release ジョブ |
 | 漢字変換の辞書 | 同じ GitHub リリースに `fmrb_kanji.dic` (標準 1 MB)・`fmrb_kanji_4m.dic` (大きい辞書 4 MB)・`fmrb_kanji_LICENSE.txt` | 手元の `rake kanji:dict_release` と `rake kanji:place` (2 の後で添付) |
@@ -78,7 +78,7 @@ git tag -a <ver> -m "Family mruby <ver>" origin/main && git push origin <ver>   
 
 リリースの CI (35 分前後) がすること:
 
-- build-and-publish: fmruby-core を NARYAv3 → StickS3 → AtomS3R → Tab5 の順に
+- build-and-publish: fmruby-core を NARYAv3 → StickS3 → AtomS3R → CoreP4X → Tab5 の順に
   作り (各回 `rake clean_all`、出来上がりは `.github/scripts/stash-core-build.sh` で
   退避)、WROVER を作り、installer の `firmware/<ver>/` に置き、`versions.json` の
   既定を新しい版にして installer の main に push する (Deploy Key、secret
