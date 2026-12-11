@@ -72,7 +72,7 @@
 #   ruby tools/fmrb_rd_fs.rb <IP> tests push [name...] [--reserve KB] [--flash DIR]
 #   ruby tools/fmrb_rd_fs.rb <IP> tests clean           # all of /app/test
 #   ruby tools/fmrb_rd_fs.rb <IP> tests ls
-#   ruby tools/fmrb_rd_fs.rb <IP> extra walk_scroller [--remove]
+#   ruby tools/fmrb_rd_fs.rb <IP> extra usr/share/sounds/sine440_16k.wav [--remove]
 #   ruby tools/fmrb_rd_fs.rb <IP> df [path]             # free space (/fs/df)
 #
 # tests push sends the named test apps (base names: ckpt_counter takes
@@ -81,8 +81,8 @@
 # in size. When that would leave less than the reserve free (512 KB unless
 # --reserve), it first deletes the test files put there earliest that this
 # push does not need. tests clean at the end of a series of tests deletes
-# /app/test. extra puts an optional app from flash/ (or any path under it) on
-# the board, --remove takes it away.
+# /app/test. extra puts a path under flash/ (or an optional app named in
+# EXTRAS; none at present) on the board, --remove takes it away.
 #
 # wait polls /status until the board answers (after a flash or a reboot) and
 # prints ip=<address>; --name re-resolves the board's mDNS name when the
@@ -609,8 +609,8 @@ class FmrbStorageSync
   # over WiFi, the card, RAM, the board's own state and its settings (/etc:
   # system_conf.toml, a development build's wifi.toml and the like, which an
   # image of another build may not have). Whatever the build leaves out of
-  # every storage image (fmruby-core/config/storage_exclude_*.txt: apps put
-  # over WiFi later, such as walk_scroller) is kept too (excluded_paths).
+  # every storage image (fmruby-core/config/storage_exclude_*.txt: files put
+  # over WiFi later, such as the test tones) is kept too (excluded_paths).
   KEEP = ["/home", "/app/usr", "/app/test", "/mnt", "/tmp", "/var", "/etc"].freeze
   # How many of the left-over paths a summary names.
   LIST_HEAD = 8
@@ -1147,7 +1147,7 @@ end
 # ---- files a board carries only while they are wanted ----
 #
 # No storage image carries the test apps (fmruby-core/flash/app/test) or the
-# optional apps (walk_scroller), fmruby-core config/storage_exclude_common.txt.
+# other files in fmruby-core config/storage_exclude_common.txt.
 # A tool that runs a test app on a board puts it there first and takes the
 # whole of /app/test away when its run is over (doc/flash_layout F1: kept
 # while a series of tests goes on, gone at its end). Before sending, it looks
@@ -1160,11 +1160,10 @@ class FmrbDevFiles
   MANIFEST = "/app/test/.pushed.json"
   BLOCK = 4096
   RESERVE_KB = 512
-  # Optional apps by name: the paths under flash/ that make each one.
-  EXTRAS = {
-    "walk_scroller" => %w[app/demo/walk_scroller.app.rb app/demo/walk_scroller.app.toml
-                          app/demo/walk_scroller usr/share/sprites/walk_scroller]
-  }.freeze
+  # Optional apps by name: the paths under flash/ that make each one. None at
+  # present: the last one (walk_scroller) moved to the app store
+  # (fmruby-core doc/launcher_curation L6); extra takes paths under flash/.
+  EXTRAS = {}.freeze
 
   def initialize(fs, log, flash: FLASH)
     @fs = fs
@@ -1220,7 +1219,7 @@ class FmrbDevFiles
     end
   end
 
-  # Put an optional app (EXTRAS) or any path under flash/ on the board.
+  # Put any path under flash/ (or an optional app in EXTRAS) on the board.
   def install(names)
     files = extra_paths(names).flat_map { |rel| expand(rel) }
     on_board = {}
@@ -1247,14 +1246,18 @@ class FmrbDevFiles
   private
 
   def extra_paths(names)
-    raise ArgumentError, "name an optional app (#{EXTRAS.keys.join(', ')}) or a path under flash/" if names.empty?
+    raise ArgumentError, "name a path under flash/#{extras_hint}" if names.empty?
     names.flat_map do |n|
       next EXTRAS[n] if EXTRAS.key?(n)
       rel = n.sub(%r{\A/}, "")
-      raise ArgumentError, "#{n}: not an optional app (#{EXTRAS.keys.join(', ')}) nor a path under #{@flash}" unless
+      raise ArgumentError, "#{n}: not a path under #{@flash}#{extras_hint}" unless
         File.exist?(File.join(@flash, rel)) && !rel.split("/").include?("..")
       [rel]
     end
+  end
+
+  def extras_hint
+    EXTRAS.empty? ? "" : " or an optional app (#{EXTRAS.keys.join(', ')})"
   end
 
   # rel (a file or a directory under flash/) -> the files under it.

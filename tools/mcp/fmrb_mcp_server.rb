@@ -728,11 +728,12 @@ TAB5_FS = MCP::Tool.define(
       action: "tests_push", names: ["ckpt_counter"]     -> test apps to /app/test
       action: "tests_clean"                             -> /app/test deleted
       action: "tests_ls"
-      action: "extra", names: ["walk_scroller"]         -> an optional app
-      action: "extra_remove", names: ["walk_scroller"]
+      action: "extra", names: ["usr/share/sounds/sine440_16k.wav"] -> a path under flash/
+      action: "extra_remove", names: ["usr/share/sounds/sine440_16k.wav"]
 
     No storage image carries the test apps (fmruby-core/flash/app/test) or
-    walk_scroller (config/storage_exclude_common.txt). Before launching a test
+    the other files in config/storage_exclude_common.txt (test tones and the
+    like; extra puts any path under flash/). Before launching a test
     app on the board, tests_push it (by base name; no names sends them all);
     it sends only what is missing or differs, and when the free space would
     fall under 512 KB it first deletes the test files put there earliest that
@@ -767,7 +768,7 @@ TAB5_FS = MCP::Tool.define(
                 description: "ls, get, put, push, pull, mkdir, del, rmr, df, tests_push, tests_clean, tests_ls, " \
                              "extra or extra_remove" },
       names: { type: "array", items: { type: "string" },
-               description: "for tests_push: test app base names (none: all); for extra(_remove): optional apps (walk_scroller) or paths under flash/" },
+               description: "for tests_push: test app base names (none: all); for extra(_remove): paths under flash/" },
       device_path: { type: "string", description: "path on the board (/app, /home, /usr/share, /mnt/sd, ...)" },
       local_path: { type: "string", description: "path on this machine" },
       force: { type: "boolean", description: "for pull/push: copy even when sizes match" },

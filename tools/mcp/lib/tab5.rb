@@ -374,7 +374,7 @@ module FmrbMcp
       when "tests_clean" then [["tests", "clean"], FS_BASE_TIMEOUT * 5]
       when "tests_ls" then [["tests", "ls"], FS_BASE_TIMEOUT]
       when "extra", "extra_remove"
-        raise Error, "#{action} needs names (an optional app such as walk_scroller, or paths under flash/)" if names.empty?
+        raise Error, "#{action} needs names (paths under flash/)" if names.empty?
         [["extra", *names, *(action == "extra_remove" ? ["--remove"] : [])], FS_BASE_TIMEOUT * 10]
       when "df" then [["df", device_path || "/"], FS_BASE_TIMEOUT]
       when "ls"    then [["ls", need(device_path, "ls needs device_path")], FS_BASE_TIMEOUT]
