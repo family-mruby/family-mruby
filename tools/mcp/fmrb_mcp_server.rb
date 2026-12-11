@@ -278,10 +278,12 @@ FLASH = MCP::Tool.define(
     is flashed, /home is written back and the board rebooted. Two ways
     (keep_home_via):
       - "wifi": a development build on WiFi; the backup and the write-back
-        go over WiFi.
+        go over WiFi. /home only: the installed apps in /app/usr are lost.
       - "serial": over the board's serial console (firmware 3.2.0 or later,
         `rake flash:keep_home_serial`, fmruby-core doc/archive/serial_fs); no WiFi
-        needed, every file reachable. A board kept on the USB host PC does
+        needed, every file reachable. Keeps /app/usr (apps from the store)
+        too: an app the new image also has stays the image's unless the
+        board's app_version is newer. A board kept on the USB host PC does
         it there and no copy of the keys stays on that PC. Firmware older
         than 3.2.0 does not answer (exit 3 in the output): app_only-flash
         the new firmware first, then keep_home.
@@ -356,7 +358,7 @@ FLASH = MCP::Tool.define(
       app_only: { type: "boolean",
                   description: "write only the app partition; storage (/home) untouched (default false)" },
       keep_home: { type: "boolean",
-                   description: "full flash keeping /home: WiFi backup, flash, write back, reboot (default false)" },
+                   description: "full flash keeping /home (and /app/usr over serial): backup, flash, write back, reboot (default false)" },
       app_sync: { type: "boolean",
                   description: "app partition, then the storage files that differ over WiFi; /home untouched (default false)" },
       keep_home_via: { type: "string", enum: %w[auto wifi serial],

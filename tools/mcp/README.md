@@ -43,7 +43,9 @@ USB 再列挙で ROM バナーを失う (`reset: false` ならバナーから採
 
 `keep_home: true` は /home を残す全体 flash: WiFi で /home を鍵ごと
 `~/asterism_keys/devices/<機種>-<MAC 下 3>/home_backup_<日時>/` に退避 → 全体を
-焼く → WiFi に戻ったら /home を書き戻して再起動。`app_sync: true` は app 区画だけ
+焼く → WiFi に戻ったら /home を書き戻して再起動。シリアルの経路 (`keep_home_via: "serial"`、USB ホスト PC の
+端末では既定) は /home に加えて /app/usr (ストアで入れたアプリ) も控えて書き戻す (像にも同じ名前があれば、端末の物の
+`app_version` が新しいときだけ端末の物。WiFi の経路は /home だけ)。`app_sync: true` は app 区画だけ
 焼き、`build/storage_root` と端末の差 (大きさ、同じなら MD5) を WiFi で送る
 (/home と /etc/system_conf.toml には触らない。一番速い)。最後に、本体の領域
 (/usr・/help・/lib・/boot・/bin・/cache と、像にある /app のフォルダ) のうち
