@@ -28,7 +28,7 @@
 # /home with its keys, and the storage tree of a build (fmruby-core
 # doc/dev_remote_ctl/plan.md, "the development build"):
 #
-#   ruby tools/fmrb_rd_fs.rb <IP> backup  [dir] [--machine m] [--mac xxxxxx]
+#   ruby tools/fmrb_rd_fs.rb <IP> backup  [dir] [--machine m] [--mac xxxxxx] [--image <storage_root>]
 #   ruby tools/fmrb_rd_fs.rb <IP> restore <dir> [--force]
 #   ruby tools/fmrb_rd_fs.rb <IP> sync    <storage_root> [--dry-run] [--conf] [--prune]
 #   ruby tools/fmrb_rd_fs.rb <IP> wait    [--timeout s] [--name fmruby-xxxxxx] [--after-reboot]
@@ -447,8 +447,10 @@ class FmrbHome
   end
 
   # Copy the board's /home into dir/home and its /app/usr into dir/app_usr,
-  # and write dir/manifest.json last.
-  def backup(dir)
+  # and write dir/manifest.json last. image: the apps of the image about to
+  # be flashed (FmrbAppUsr.image_records); one it has at the same version is
+  # not copied.
+  def backup(dir, image: nil)
     old_umask = File.umask(0o077)
     FmrbBoard.private_mkdir(dir)
     local_root = File.join(dir, "home")
@@ -459,11 +461,11 @@ class FmrbHome
                  "ip" => status["ip"], "started" => Time.now.iso8601, "entries" => [] }
     write_manifest(dir, manifest)
     home = copy_off(@fs.walk(ROOT), ROOT, local_root, manifest)
-    apps = backup_apps(dir, manifest)
+    apps = backup_apps(dir, manifest, image: image)
     manifest["complete"] = true
     manifest["finished"] = Time.now.iso8601
     write_manifest(dir, manifest)
-    home.merge(verified: @md5_ok, app_names: apps[:names], app_files: apps[:files], app_bytes: apps[:bytes],
+    home.merge(verified: @md5_ok, app_names: apps[:names], app_same: apps[:same], app_files: apps[:files], app_bytes: apps[:bytes],
                copied: home[:copied] + apps[:copied], kept: home[:kept] + apps[:kept])
   ensure
     File.umask(old_umask) if old_umask
@@ -888,12 +890,14 @@ def one_shot(fs, cmd, args)
   when "backup"
     machine = option(args, "--machine")
     mac = option(args, "--mac")
+    image = FmrbAppUsr.image_records(option(args, "--image"))
     dir = args.shift
     unless dir
       name = FmrbBoard.device_dir_name((fs.status rescue nil), machine: machine, mac: mac)
       dir = File.join(FmrbBoard::KEYS_DIR, name, "home_backup_#{Time.now.strftime('%Y%m%d-%H%M%S')}")
     end
-    r, dt = timed { FmrbHome.new(fs, ->(s) { puts s }).backup(dir) }
+    r, dt = timed { FmrbHome.new(fs, ->(s) { puts s }).backup(dir, image: image) }
+    puts "not backed up, the image has the same version: #{r[:app_same].join(', ')}" unless r[:app_same].empty?
     puts "backed up /home: #{r[:files]} files, #{r[:dirs]} directories, #{r[:bytes]} bytes; " \
          "/app/usr: #{r[:app_names].size} apps, #{r[:app_files]} files, #{r[:app_bytes]} bytes " \
          "(#{r[:copied]} copied, #{r[:kept]} already there, #{format('%.0f', dt)} s)" \

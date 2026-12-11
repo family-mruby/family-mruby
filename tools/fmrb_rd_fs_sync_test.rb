@@ -416,4 +416,20 @@ class FmrbHomeAppUsrTest < Minitest::Test
       assert_nil image.files["/var/cache/launcher_index"]
     end
   end
+
+  # With the image's apps (fmruby-core doc/launcher_curation S9a), one the
+  # image has at the same app_id and version is not copied.
+  def test_backup_leaves_out_what_the_image_has
+    board = HomeBoard.new
+    board.add("/home/wifi.toml", "w")
+    board.add("/app/usr/game/game.app.toml", toml("game", "0.2.0"))
+    board.add("/app/usr/same/same.app.toml", toml("same", "0.1.0"))
+    image = { "game" => { app_id: "game", version: "0.1.0" }, "same" => { app_id: "same", version: "0.1.0" } }
+    Dir.mktmpdir do |dir|
+      r = FmrbHome.new(board, ->(_) {}).backup(dir, image: image)
+      assert_equal %w[game], r[:app_names]
+      assert_equal %w[same], r[:app_same]
+      assert_equal %w[game], Dir.children(File.join(dir, "app_usr"))
+    end
+  end
 end

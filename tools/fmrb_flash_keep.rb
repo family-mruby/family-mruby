@@ -154,7 +154,10 @@ module FmrbFlashKeep
       dir ||= File.join(FmrbBoard::KEYS_DIR, FmrbBoard.device_dir_name(st),
                         "home_backup_#{Time.now.strftime('%Y%m%d-%H%M%S')}")
       dir = File.expand_path(dir)
-      r = FmrbHome.new(fs, log).backup(dir)
+      # An app the image being flashed has at the same version is not copied:
+      # the write-back would keep the image's anyway (FmrbAppUsr.same_as_image?).
+      r = FmrbHome.new(fs, log).backup(dir, image: FmrbAppUsr.image_records(root))
+      puts "not backed up, the image has the same version: #{r[:app_same].join(', ')}" unless r[:app_same].empty?
       puts "backed up /home: #{r[:files]} files, #{r[:dirs]} directories, #{r[:bytes]} bytes; " \
            "/app/usr: #{r[:app_names].size} apps, #{r[:app_files]} files, #{r[:app_bytes]} bytes" \
            "#{r[:verified] ? ', each checked by MD5' : ''}"
