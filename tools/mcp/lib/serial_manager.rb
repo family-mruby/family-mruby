@@ -241,8 +241,17 @@ module FmrbMcp
     # rake_target: another flash task in place of flash / flash:app (the
     # serial keep_home, rake flash:keep_home_serial: fmruby-core doc/archive/serial_fs),
     # with this port (PORT=) or this board on the USB host PC (BUSID=).
-    def flash(app_only: false, rake_target: nil, timeout: FLASH_TIMEOUT)
+    # busid names the board on the USB host PC (rake's BUSID=), in place of
+    # the one chosen by the build's chip; a capture on this PC is left alone.
+    def flash(app_only: false, rake_target: nil, timeout: FLASH_TIMEOUT, busid: nil)
       notes = []
+      if busid && !busid.to_s.empty?
+        busid = self.class.check_busid(busid)
+        raise Error, "busid #{busid} names a board on the USB host PC, but USB_HOST is not set " \
+                     "(fmruby-core/.env)" unless usb_host_set?
+        notes << "the board #{busid} on the USB host PC, as named"
+        return remote_flash(busid, app_only, notes, rake_target: rake_target, timeout: timeout)
+      end
       if !running? && (busid = remote_busid(nil, notes))
         return remote_flash(busid, app_only, notes, rake_target: rake_target, timeout: timeout)
       end
@@ -368,6 +377,14 @@ module FmrbMcp
         reset_on_start: m["reset"], started_at: m["started_at"],
         log: archive_log, live_log: current_log,
         expires_at: expiry(m["started_at"]) }
+    end
+
+    # A bus id on the USB host PC ("3-2.3.2"; "usbhost:3-2.3.2" as
+    # serial_start names it), or Error.
+    def self.check_busid(busid)
+      m = busid.to_s.strip.match(/\A(?:usbhost:)?(\d+-[\d.]+)\z/)
+      raise Error, "busid #{busid.inspect} is not a bus id on the USB host PC (such as 3-2.3.2)" unless m
+      m[1]
     end
 
     # The board on the USB host PC this server would flash (local mode there,

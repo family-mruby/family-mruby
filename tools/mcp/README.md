@@ -32,7 +32,7 @@ USB 再列挙で ROM バナーを失う (`reset: false` ならバナーから採
 | `serial_start(port?, baud?, reset?)` | capture を起動して開きっぱなしにする。ポートは `fmruby-core/.serial_port`、無ければ `rake check-port` で検出。`reset: true` でリセットしてブートバナーから採る |
 | `serial_log(grep?, tail?, regex?)` | ログファイルを読む。**ポートには触らない** |
 | `serial_stop()` | capture を止めてポートを解放する |
-| `flash(app_only?, keep_home?, app_sync?, ip?, prune?)` | capture 退避 → `FLASH_BAUD=115200 rake flash` (app_only なら `rake flash:app`) → `--no-reset` で再開 → ブートの要約。keep_home・app_sync は下 |
+| `flash(app_only?, keep_home?, app_sync?, ip?, prune?, busid?)` | capture 退避 → `FLASH_BAUD=115200 rake flash` (app_only なら `rake flash:app`) → `--no-reset` で再開 → ブートの要約。keep_home・app_sync は下。`busid` は USB ホスト PC の端末を名指しする (`3-2.3.2` など。rake の `BUSID=` と同じに渡る。無ければビルドのチップの端末、それも無ければこの PC のポート。名指しすると keep_home の auto はシリアル) |
 | `board_power(action?, busid?, wait?)` | USB ホスト PC (LAN の Linux 機、`USB_HOST`) に挿したボードのハブのポートの電源を uhubctl で切り替える。`cycle` (既定)・`off`・`on`。**先に capture を止め、再開はしない** (後で `serial_start(reset: false)`)。`fmruby-core/tools/fmrb_remote_usb.rb power` を呼ぶ (fmruby-core の tools/remote_usb/README.md) |
 
 全体 `flash` は**端末の /home 区画を消す** (ユーザデータと TTS 鍵。鍵はビルド時

@@ -162,6 +162,19 @@ Dir.mktmpdir("fmrb-mcp-selftest") do |dir|
   check("an unknown keep_home_via is refused, nothing flashed") do
     [resp["error"] || resp.dig("result", "isError") == true, resp.inspect[0, 300]]
   end
+  check("flash takes a busid for a board on the USB host PC") do
+    flash = server.request("tools/list").dig("result", "tools").find { |t| t["name"] == "flash" }
+    bus = flash.dig("inputSchema", "properties", "busid")
+    [bus && bus["type"] == "string", bus.inspect]
+  end
+  resp = server.call_tool("flash", { busid: "/dev/ttyACM0" })
+  check("a busid that is not a bus id is refused, nothing flashed") do
+    [resp.dig("result", "isError") == true && resp.to_s.include?("not a bus id"), resp.inspect[0, 300]]
+  end
+  check("busid forms") do
+    got = [FmrbMcp::SerialManager.check_busid("3-2.3.2"), FmrbMcp::SerialManager.check_busid("usbhost:1-4")]
+    [got == %w[3-2.3.2 1-4], got.inspect]
+  end
 
   puts "2. serial_log with nothing captured"
   payload, is_error = tool_payload(server.call_tool("serial_log"))

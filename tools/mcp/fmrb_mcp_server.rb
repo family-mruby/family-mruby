@@ -321,6 +321,10 @@ FLASH = MCP::Tool.define(
     the NARYAv3 takes about 70 s instead of 5-6 min through usbip. The
     host pauses its capture and resumes it with --no-reset; the boot
     summary reads the mirrored log. keep_home and app_sync go the same way.
+    busid: names that board ("3-2.3.2", as `fmrb_remote_usb.rb status`
+    lists it; rake's BUSID=) when the host has more than one, or to flash
+    it while a capture runs on this PC; keep_home then goes over the serial
+    line there (keep_home_via auto).
 
     Fixed choices, on purpose:
       - FLASH_BAUD=115200 on this PC's port. The rake default of 460800
@@ -366,6 +370,9 @@ FLASH = MCP::Tool.define(
                        description: "with keep_home: how /home travels (default auto: serial for a board on the " \
                                     "USB host PC or without WiFi, else WiFi)" },
       ip: { type: "string", description: "the board's address for keep_home / app_sync (default: resolved)" },
+      busid: { type: "string",
+               description: "flash this board on the USB host PC (bus id such as 3-2.3.2, rake's BUSID=; " \
+                            "default: the local board there whose chip is the build's, else this PC's port)" },
       prune: { type: "boolean",
                description: "with app_sync: delete the system's files the build no longer has (left over " \
                             "from an older image; /home, /app/usr, /app/test, /etc and what the images leave out are " \
@@ -375,13 +382,14 @@ FLASH = MCP::Tool.define(
     required: [],
   },
 ) do |app_only: false, keep_home: false, app_sync: false, ip: nil, prune: false, keep_home_via: "auto",
-       server_context: nil, **_extra|
+       busid: nil, server_context: nil, **_extra|
   respond do
+    busid = busid.to_s.empty? ? nil : FmrbMcp::SerialManager.check_busid(busid)
     if keep_home || app_sync
       flash_keeping_home(keep_home: keep_home, app_sync: app_sync, app_only: app_only, ip: ip, prune: prune,
-                         via: keep_home_via)
+                         via: keep_home_via, busid: busid)
     else
-      MANAGER.flash(app_only: app_only)
+      MANAGER.flash(app_only: app_only, busid: busid)
     end
   end
 end
@@ -392,7 +400,7 @@ end
 FLASH_KEEP_TOOL = File.join(REPO_ROOT, "tools", "fmrb_flash_keep.rb")
 FLASH_KEEP_TIMEOUT = 1200
 
-def flash_keeping_home(keep_home:, app_sync:, app_only:, ip:, prune: false, via: "auto")
+def flash_keeping_home(keep_home:, app_sync:, app_only:, ip:, prune: false, via: "auto", busid: nil)
   raise FmrbMcp::Error, "keep_home and app_sync are two different flashes; pick one" if keep_home && app_sync
   raise FmrbMcp::Error, "prune goes with app_sync only" if prune && !app_sync
   raise FmrbMcp::Error, "keep_home is a full flash; it does not combine with app_only" if keep_home && app_only
@@ -400,16 +408,16 @@ def flash_keeping_home(keep_home:, app_sync:, app_only:, ip:, prune: false, via:
   root = File.join(MANAGER.core_dir, "build", "storage_root")
   raise FmrbMcp::Error, "no ESP32 build (#{root}): run rake build:esp32 in fmruby-core first" unless File.directory?(root)
   if keep_home && via == "serial"
-    return flash_keep_home_serial("asked for")
+    return flash_keep_home_serial("asked for", busid: busid)
   end
-  if keep_home && via == "auto" && (busid = MANAGER.usb_host_board)
-    return flash_keep_home_serial("the board (#{busid}) is kept on the USB host PC")
+  if keep_home && via == "auto" && (host_board = busid || MANAGER.usb_host_board)
+    return flash_keep_home_serial("the board (#{host_board}) is kept on the USB host PC", busid: busid)
   end
   begin
     host = TAB5.resolve(ip)[:ip]
   rescue FmrbMcp::Error => e
     raise unless keep_home && via == "auto"
-    return flash_keep_home_serial("no board answered on WiFi (#{e.message.lines.first.strip})")
+    return flash_keep_home_serial("no board answered on WiFi (#{e.message.lines.first.strip})", busid: busid)
   end
   keep = ->(*args) do
     FmrbMcp::Sub.run({}, ["ruby", FLASH_KEEP_TOOL, *args], chdir: REPO_ROOT, timeout: FLASH_KEEP_TIMEOUT)
@@ -418,14 +426,14 @@ def flash_keeping_home(keep_home:, app_sync:, app_only:, ip:, prune: false, via:
     pre = keep.call("prepare", host, "--storage-root", root)
     if !pre[:ok] && pre[:status] == 3 && via == "auto"
       return flash_keep_home_serial("the new image would not bring WiFi up " \
-                                    "(#{pre[:output].strip.lines.last.to_s.strip[0, 200]})")
+                                    "(#{pre[:output].strip.lines.last.to_s.strip[0, 200]})", busid: busid)
     end
     unless pre[:ok]
       raise FmrbMcp::Error, "nothing was flashed: #{FmrbMcp::Sub.clamp(pre[:output].strip, 4000)}"
     end
     backup = pre[:output][/^backup=(.+)$/, 1]
     name = pre[:output][/^name=(.+)$/, 1]
-    result = MANAGER.flash(app_only: false)
+    result = MANAGER.flash(app_only: false, busid: busid)
     unless result[:ok]
       result[:keep_home] = { backup: backup, note: "the flash failed, so nothing was written back; " \
                                                    "/home is saved in the backup" }
@@ -445,7 +453,7 @@ def flash_keeping_home(keep_home:, app_sync:, app_only:, ip:, prune: false, via:
       raise FmrbMcp::Error, "nothing was flashed: #{FmrbMcp::Sub.clamp(lay[:output].strip, 4000)}"
     end
     name = keep.call("name", host)[:output][/^name=(.+)$/, 1]
-    result = MANAGER.flash(app_only: true)
+    result = MANAGER.flash(app_only: true, busid: busid)
     return result unless result[:ok]
     sync = keep.call("sync", host, "--storage-root", root, *(name ? ["--name", name] : []),
                      *(prune ? ["--prune"] : []))
@@ -460,8 +468,8 @@ end
 # capture paused, or the board on the USB host PC, where the serial tool runs.
 FLASH_KEEP_SERIAL_TIMEOUT = 1800
 
-def flash_keep_home_serial(why)
-  result = MANAGER.flash(rake_target: "flash:keep_home_serial", timeout: FLASH_KEEP_SERIAL_TIMEOUT)
+def flash_keep_home_serial(why, busid: nil)
+  result = MANAGER.flash(rake_target: "flash:keep_home_serial", timeout: FLASH_KEEP_SERIAL_TIMEOUT, busid: busid)
   backup = result[:output].to_s.scan(/^backup=(.+)$/).flatten.last
   note = "over the serial line: #{why}"
   if !result[:ok] && result[:output].to_s.include?("exit 3")
