@@ -1001,8 +1001,8 @@ SIM_INPUT = MCP::Tool.define(
         while a Modern fullscreen app is in the high-resolution mode).
       - Key handling in app code must read ev[:scancode]; ev[:keycode] here is
         an SDL keysym and differs from the device.
-      - Alt is dead in the simulation. Menus reached with Alt cannot be
-        driven here.
+      - alt+ works (key alt+x): the modifier byte carries Alt since
+        2026-12-12; an older sdl2-display image drops it.
       - Kana input: toggle with key ctrl+space (works on any layout);
         key zenkaku only on a JP layout. In kana mode `text` becomes romaji
         composition (text "kya" gives きゃ).
@@ -1237,7 +1237,7 @@ NATIVE_INPUT = MCP::Tool.define(
     Coordinates are frame coordinates (426x240, or 640x360 in the
     high-resolution mode). Keys follow keyboard_layout of the program's own
     /etc/system_conf.toml (~/.local/share/family-mruby-dev/etc). As on the
-    sim, Alt is not carried by injected keys and a key cannot be held.
+    sim, alt+ is carried and a key cannot be held.
 
     #{NATIVE_NOTE}
   DESC
@@ -1494,7 +1494,7 @@ WEB_INPUT = MCP::Tool.define(
 
     Scancodes come from the firmware's own keymap, so `text` follows the
     configured layout (the quotes in text 'puts "hi"' land correctly on a JP
-    keyboard). Unlike the simulation, alt+ works here.
+    keyboard). alt+ works here, as on the sim.
 
     A key press cannot be held: press and release are 40 ms apart and get
     swallowed by the tick, so a game that needs a held key cannot be driven
