@@ -275,7 +275,7 @@ tab5_fs でファイル転送。IP は tab5_ip が解決する (固定値を使�
 **試験のアプリ (`app/test`) は storage の像に入っていない**: 実機で使う前に tab5_fs の
 `tests_push` で送り、試験のまとまりの終わりに `tests_clean` で消す (fmruby-core doc/regression/usage.md 8.2)。
 put → launch が**再 flash なしの開発ループ**。
-/home の退避・書き戻しは `ruby tools/fmrb_rd_fs.rb <IP> backup` / `restore <dir>` (鍵ごと ~/asterism_keys/devices/ へ)、焼くときは flash の `keep_home: true` か storage を焼かない `app_sync: true` (fmruby-core/doc/dev_remote_ctl/plan.md)。keep_home はシリアル (`keep_home_via: "serial"`、USB ホスト PC の端末の既定) なら /home と /app/usr (ストアで入れたアプリ) を残すが、WiFi の経路は /home だけ (/app/usr は消える)。
+/home と /app/usr の退避・書き戻しは `ruby tools/fmrb_rd_fs.rb <IP> backup` / `restore <dir>` (鍵ごと ~/asterism_keys/devices/ へ)、焼くときは flash の `keep_home: true` か storage を焼かない `app_sync: true` (fmruby-core/doc/dev_remote_ctl/plan.md)。keep_home はシリアル (`keep_home_via: "serial"`、USB ホスト PC の端末の既定) でも WiFi でも /home と /app/usr (ストアで入れたアプリ) を残す (backup/restore も同じ)。
 
 MCP に載せていない部分:
 

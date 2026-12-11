@@ -9,10 +9,13 @@
 #   ruby tools/fmrb_flash_keep.rb prepare <host> --storage-root <dir> [--dir <backup>]
 #       Before a full flash: check that the new image's /etc/wifi.toml will
 #       bring WiFi up (the board's own settings are in /home, which the flash
-#       replaces), then back /home up with its keys. Prints backup=<dir> and
+#       replaces), then back /home up with its keys, and the installed apps
+#       (/app/usr) beside it. Prints backup=<dir> and
 #       name=<mDNS name>.
 #   ruby tools/fmrb_flash_keep.rb finish <host> --dir <backup> [--name <mDNS name>] [--timeout s]
-#       After it: wait for the board, write /home back, reboot, wait again.
+#       After it: wait for the board, write /home back and the apps (an app
+#       the new image has too stays the image's unless the board's was
+#       newer, FmrbAppUsr), reboot, wait again.
 #   ruby tools/fmrb_flash_keep.rb name <host>
 #       The board's mDNS name (name=fmruby-xxxxxx), to find it again after a flash.
 #   ruby tools/fmrb_flash_keep.rb sync <host> --storage-root <dir> [--name <mDNS name>] [--conf] [--prune] [--timeout s]
@@ -152,7 +155,8 @@ module FmrbFlashKeep
                         "home_backup_#{Time.now.strftime('%Y%m%d-%H%M%S')}")
       dir = File.expand_path(dir)
       r = FmrbHome.new(fs, log).backup(dir)
-      puts "backed up /home: #{r[:files]} files, #{r[:dirs]} directories, #{r[:bytes]} bytes" \
+      puts "backed up /home: #{r[:files]} files, #{r[:dirs]} directories, #{r[:bytes]} bytes; " \
+           "/app/usr: #{r[:app_names].size} apps, #{r[:app_files]} files, #{r[:app_bytes]} bytes" \
            "#{r[:verified] ? ', each checked by MD5' : ''}"
       puts "backup=#{dir}"
       puts "name=#{st['host']}" if st["host"]
@@ -166,6 +170,7 @@ module FmrbFlashKeep
       fs = FmrbFs.new(ip)
       r = FmrbHome.new(fs, log).restore(dir, false)
       puts "restored /home: #{r[:sent]} files sent (#{r[:bytes]} bytes), #{r[:same]} already the same"
+      FmrbAppUsr.restore_lines(r).each { |l| puts l }
       unless r[:extra].empty?
         puts "on the board but not in the backup (left as they are): #{r[:extra].join(', ')}"
       end

@@ -35,15 +35,20 @@
 #   ruby tools/fmrb_rd_fs.rb <IP> reboot
 #   ruby tools/fmrb_rd_fs.rb <IP> rescan                 # the launcher reads /app again
 #
-# backup copies the board's /home (keys and passwords included) into dir,
+# backup copies the board's /home (keys and passwords included) into dir/home,
 # by default ~/asterism_keys/devices/<machine>-<MAC last 3>/home_backup_<time>/
 # (directories 700, files 600; the machine and the MAC come from /status).
 # Each file is checked against the board's MD5, and a manifest.json written
 # last records every file and directory (empty ones too). Run it again on the
 # same dir to finish an interrupted one: what is already there and matches is
-# kept. restore writes dir/home back (directories first, then the files that
-# differ, each checked after it lands) and lists what the board has in /home
-# that the backup does not, without deleting it. Neither prints a file's
+# kept. The installed apps (/app/usr, the hidden names there left out) go
+# into dir/app_usr beside it. restore writes dir/home back (directories
+# first, then the files that differ, each checked after it lands) and lists
+# what the board has in /home that the backup does not, without deleting it.
+# Then dir/app_usr, app by app: an app the board does not have is written;
+# one it has stays unless the backup's app_version is newer (FmrbAppUsr in
+# fmruby-core tools/fmrb_serial_fs.rb, the serial tool's rule), and the
+# launcher's index is dropped when an app was written. Neither prints a file's
 # contents. LittleFS keeps no owner, mode or time, so names, contents and
 # directories are all there is to keep.
 #
@@ -122,6 +127,8 @@ require "fileutils"
 require "socket"
 require "time"
 require_relative "fmrb_rd_token"
+# FmrbAppUsr: which installed apps a backup keeps and how they go back
+require_relative "../fmruby-core/tools/fmrb_serial_fs"
 
 class FmrbFs
   class DeviceError < StandardError; end
@@ -427,7 +434,11 @@ module FmrbBoard
   end
 end
 
+# /home and the installed apps (/app/usr) to a directory and back. The apps
+# go by the rule of fmruby-core tools/fmrb_serial_fs.rb (FmrbAppUsr, shared
+# with the serial way; either tool restores either tool's backup).
 class FmrbHome
+  include FmrbAppUsr::Keep
   ROOT = "/home"
 
   def initialize(fs, log)
@@ -435,50 +446,31 @@ class FmrbHome
     @log = log
   end
 
-  # Copy the board's /home into dir/home and write dir/manifest.json last.
+  # Copy the board's /home into dir/home and its /app/usr into dir/app_usr,
+  # and write dir/manifest.json last.
   def backup(dir)
     old_umask = File.umask(0o077)
     FmrbBoard.private_mkdir(dir)
     local_root = File.join(dir, "home")
     FmrbBoard.private_mkdir(local_root)
     status = (@fs.status rescue {})
-    entries = @fs.walk(ROOT)
-    md5_ok = @fs.md5_supported?
+    @md5_ok = @fs.md5_supported?
     manifest = { "complete" => false, "board" => status["board"], "host" => status["host"],
                  "ip" => status["ip"], "started" => Time.now.iso8601, "entries" => [] }
     write_manifest(dir, manifest)
-    copied = kept = bytes = 0
-    entries.each do |e|
-      local = File.join(local_root, rel(e["path"]))
-      if e["dir"]
-        FmrbBoard.private_mkdir(local)
-        manifest["entries"] << { "path" => e["path"], "dir" => true }
-        next
-      end
-      remote_sum = md5_ok ? @fs.md5(e["path"]) : nil
-      if File.file?(local) && File.size(local) == e["size"] &&
-         (remote_sum.nil? || Digest::MD5.file(local).hexdigest == remote_sum["md5"])
-        kept += 1
-      else
-        fetch(e["path"], local, remote_sum)
-        copied += 1
-        @log.call("  #{e['path']} (#{File.size(local)} bytes)")
-      end
-      bytes += File.size(local)
-      manifest["entries"] << { "path" => e["path"], "size" => File.size(local),
-                               "md5" => Digest::MD5.file(local).hexdigest }
-    end
+    home = copy_off(@fs.walk(ROOT), ROOT, local_root, manifest)
+    apps = backup_apps(dir, manifest)
     manifest["complete"] = true
     manifest["finished"] = Time.now.iso8601
     write_manifest(dir, manifest)
-    files = manifest["entries"].count { |m| !m["dir"] }
-    dirs = manifest["entries"].count { |m| m["dir"] }
-    { files: files, dirs: dirs, bytes: bytes, copied: copied, kept: kept, verified: md5_ok }
+    home.merge(verified: @md5_ok, app_names: apps[:names], app_files: apps[:files], app_bytes: apps[:bytes],
+               copied: home[:copied] + apps[:copied], kept: home[:kept] + apps[:kept])
   ensure
     File.umask(old_umask) if old_umask
   end
 
-  # Write dir/home back into the board's /home.
+  # Write dir/home back into the board's /home, then dir/app_usr app by app
+  # (FmrbAppUsr::Keep#restore_apps).
   def restore(dir, force)
     local_root = File.join(dir, "home")
     raise ArgumentError, "#{local_root} is not a directory" unless File.directory?(local_root)
@@ -493,8 +485,59 @@ class FmrbHome
     @fs.mkdir(ROOT)
     on_board = {}
     @fs.walk(ROOT).each { |e| on_board[e["path"]] = e }
+    entries = local_entries(ROOT, local_root)
+    r = put_entries(entries, on_board, force)
+    backed = entries.map(&:first)
+    r[:extra] = on_board.keys.reject { |p| backed.include?(p) }.sort
+    r.merge(restore_apps(dir, force))
+  end
+
+  private
+
+  def device_error
+    FmrbFs::DeviceError
+  end
+
+  def private_mkdir(dir)
+    FmrbBoard.private_mkdir(dir)
+  end
+
+  # Copy the entries under root into local_root, recording each in the
+  # manifest. What is already there and matches (the board's MD5, or the
+  # size on firmware without /fs/md5) is kept.
+  def copy_off(entries, root, local_root, manifest)
+    @md5_ok = @fs.md5_supported? if @md5_ok.nil?
+    copied = kept = bytes = files = 0
+    entries.each do |e|
+      local = File.join(local_root, e["path"].delete_prefix(root).delete_prefix("/"))
+      if e["dir"]
+        FmrbBoard.private_mkdir(local)
+        manifest["entries"] << { "path" => e["path"], "dir" => true }
+        next
+      end
+      remote_sum = @md5_ok ? @fs.md5(e["path"]) : nil
+      if File.file?(local) && File.size(local) == e["size"] &&
+         (remote_sum.nil? || Digest::MD5.file(local).hexdigest == remote_sum["md5"])
+        kept += 1
+      else
+        fetch(e["path"], local, remote_sum)
+        copied += 1
+        @log.call("  #{e['path']} (#{File.size(local)} bytes)")
+      end
+      files += 1
+      bytes += File.size(local)
+      manifest["entries"] << { "path" => e["path"], "size" => File.size(local),
+                               "md5" => Digest::MD5.file(local).hexdigest }
+    end
+    { files: files, dirs: entries.size - files, bytes: bytes, copied: copied, kept: kept }
+  end
+
+  # Write [[board path, local path]] (parents first): folders made, files
+  # sent unless the board's is the same (size, then MD5), each checked after
+  # it lands.
+  def put_entries(entries, on_board, force)
     sent = same = bytes = 0
-    local_entries(local_root).each do |path, local|
+    entries.each do |path, local|
       if File.directory?(local)
         @fs.mkdir(path) unless on_board[path] && on_board[path]["dir"]
         next
@@ -518,23 +561,15 @@ class FmrbHome
       bytes += data.bytesize
       @log.call("  #{path} (#{data.bytesize} bytes)")
     end
-    backed = local_entries(local_root).map(&:first)
-    extra = on_board.keys.reject { |p| backed.include?(p) }.sort
-    { sent: sent, same: same, bytes: bytes, extra: extra }
+    { sent: sent, same: same, bytes: bytes }
   end
 
-  private
-
-  def rel(path)
-    path.delete_prefix(ROOT).delete_prefix("/")
-  end
-
-  # [[device path, local path]], parents before children.
-  def local_entries(local_root)
+  # [[device path, local path]] under root, parents before children.
+  def local_entries(root, local_root)
     Dir.glob("**/*", File::FNM_DOTMATCH, base: local_root)
        .reject { |r| File.basename(r) == "." || File.basename(r) == ".." || r.end_with?(".part") }
        .sort
-       .map { |r| ["#{ROOT}/#{r}", File.join(local_root, r)] }
+       .map { |r| ["#{root}/#{r}", File.join(local_root, r)] }
   end
 
   # A file lands under .part and is renamed only once it is whole and matches
@@ -859,7 +894,8 @@ def one_shot(fs, cmd, args)
       dir = File.join(FmrbBoard::KEYS_DIR, name, "home_backup_#{Time.now.strftime('%Y%m%d-%H%M%S')}")
     end
     r, dt = timed { FmrbHome.new(fs, ->(s) { puts s }).backup(dir) }
-    puts "backed up /home: #{r[:files]} files, #{r[:dirs]} directories, #{r[:bytes]} bytes " \
+    puts "backed up /home: #{r[:files]} files, #{r[:dirs]} directories, #{r[:bytes]} bytes; " \
+         "/app/usr: #{r[:app_names].size} apps, #{r[:app_files]} files, #{r[:app_bytes]} bytes " \
          "(#{r[:copied]} copied, #{r[:kept]} already there, #{format('%.0f', dt)} s)" \
          "#{r[:verified] ? ', each checked by MD5' : ', sizes only (no /fs/md5 on this firmware)'}"
     puts "backup=#{File.expand_path(dir)}"
@@ -868,6 +904,8 @@ def one_shot(fs, cmd, args)
     r, dt = timed { FmrbHome.new(fs, ->(s) { puts s }).restore(File.expand_path(dir), force) }
     puts "restored /home: #{r[:sent]} files sent (#{r[:bytes]} bytes), #{r[:same]} already the same " \
          "(#{format('%.0f', dt)} s)"
+    FmrbAppUsr.restore_lines(r).each { |l| puts l }
+    puts "reboot the board (reboot) so the launcher lists the apps written back" if r[:app_sent].positive?
     unless r[:extra].empty?
       puts "on the board but not in the backup (left as they are):"
       r[:extra].each { |p| puts "  #{p}" }

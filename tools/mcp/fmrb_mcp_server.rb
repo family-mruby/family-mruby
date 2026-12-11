@@ -272,13 +272,14 @@ FLASH = MCP::Tool.define(
     the device keeps the OLD files with no warning. When in doubt about
     whether storage content changed, do a full flash.
 
-    keep_home: true is the full flash that keeps the board's /home: /home is
-    backed up with its keys into
+    keep_home: true is the full flash that keeps the board's /home and
+    /app/usr: they are backed up (/home with its keys) into
     ~/asterism_keys/devices/<machine>-<MAC>/home_backup_<time>/, the board
-    is flashed, /home is written back and the board rebooted. Two ways
+    is flashed, they are written back and the board rebooted. Two ways
     (keep_home_via):
       - "wifi": a development build on WiFi; the backup and the write-back
-        go over WiFi. /home only: the installed apps in /app/usr are lost.
+        go over WiFi. Keeps /app/usr (apps from the store) too, by the
+        same rule as serial.
       - "serial": over the board's serial console (firmware 3.2.0 or later,
         `rake flash:keep_home_serial`, fmruby-core doc/archive/serial_fs); no WiFi
         needed, every file reachable. Keeps /app/usr (apps from the store)
@@ -358,7 +359,7 @@ FLASH = MCP::Tool.define(
       app_only: { type: "boolean",
                   description: "write only the app partition; storage (/home) untouched (default false)" },
       keep_home: { type: "boolean",
-                   description: "full flash keeping /home (and /app/usr over serial): backup, flash, write back, reboot (default false)" },
+                   description: "full flash keeping /home and /app/usr: backup, flash, write back, reboot (default false)" },
       app_sync: { type: "boolean",
                   description: "app partition, then the storage files that differ over WiFi; /home untouched (default false)" },
       keep_home_via: { type: "string", enum: %w[auto wifi serial],

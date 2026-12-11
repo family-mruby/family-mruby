@@ -363,3 +363,57 @@ class FmrbStorageSyncLeftoverTest < Minitest::Test
     assert_equal 1 + FmrbStorageSync::LIST_HEAD + 2, lines.size
   end
 end
+
+# /home and /app/usr over WiFi (FmrbHome, fmruby-core doc/launcher_curation
+# KH2): the apps go into dir/app_usr, the hidden names left out, and come back
+# by FmrbAppUsr's rule (a newer board copy over the image's, an equal one
+# leaves the image's, the launcher's index dropped when an app was written).
+class HomeBoard < MemBoard
+  def walk(path, skip: nil)
+    super.select { |e| e["path"].start_with?("#{path}/") }
+  end
+
+  def get(path) = @files.fetch(path)
+  def status = { "board" => "naryav4", "host" => "fmruby-000000" }
+  def md5_supported? = true
+
+  def md5(path)
+    @files[path] && { "md5" => Digest::MD5.hexdigest(@files[path]), "size" => @files[path].bytesize }
+  end
+end
+
+class FmrbHomeAppUsrTest < Minitest::Test
+  def toml(id, v) = "app_id = \"#{id}\"\napp_version = \"#{v}\"\n"
+
+  def test_backup_and_restore_keep_app_usr
+    board = HomeBoard.new
+    board.add("/home/wifi.toml", "w")
+    board.add("/app/usr/game/game.app.toml", toml("game", "0.2.0"))
+    board.add("/app/usr/game/game.app.rb", "new")
+    board.add("/app/usr/same/same.app.toml", toml("same", "0.1.0"))
+    board.add("/app/usr/.game.part/x", "half")
+    Dir.mktmpdir do |dir|
+      r = FmrbHome.new(board, ->(_) {}).backup(dir)
+      assert_equal %w[game same], r[:app_names]
+      assert_equal %w[game same], Dir.children(File.join(dir, "app_usr")).sort
+      assert_equal "new", File.read(File.join(dir, "app_usr/game/game.app.rb"))
+
+      # A new image: an older game with a file the board's did not have,
+      # an edited same of the same version, no wifi.toml in /home.
+      image = HomeBoard.new
+      image.add("/app/usr/game/game.app.toml", toml("game", "0.1.0"))
+      image.add("/app/usr/game/old.rb", "old")
+      image.add("/app/usr/same/same.app.toml", toml("same", "0.1.0") + "# edited\n")
+      image.add("/var/cache/launcher_index", "idx")
+      rr = FmrbHome.new(image, ->(_) {}).restore(dir, false)
+      assert_equal 1, rr[:sent]
+      assert_equal "w", image.files["/home/wifi.toml"]
+      assert_equal ["game"], rr[:app_restored]
+      assert_equal ["same"], rr[:app_kept_image]
+      assert_equal "new", image.files["/app/usr/game/game.app.rb"]
+      assert_nil image.files["/app/usr/game/old.rb"]
+      assert_includes image.files["/app/usr/same/same.app.toml"], "# edited"
+      assert_nil image.files["/var/cache/launcher_index"]
+    end
+  end
+end
