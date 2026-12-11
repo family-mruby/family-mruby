@@ -102,7 +102,7 @@ fmruby-core/doc/regression/usage.md 2.1)。
   ログで確かめるなら `docker logs fmruby_core | grep "kana mode"`。
 - `text` / `key` の文字→キー変換はファームウェアの変換表
   (fmruby-core/main/drivers/usb/fmrb_keymap.c) を読んで逆引きし、配列は
-  config/system_conf_linux.toml の `keyboard_layout` に追従する。
+  config/boards/linux/system_conf.toml の `keyboard_layout` に追従する。
   記号を打つときはこれが効く。
 
 ## 音の確認 (ヘッドレスでもできる)

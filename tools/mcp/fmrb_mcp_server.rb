@@ -304,7 +304,7 @@ FLASH = MCP::Tool.define(
     and the /app folders the build has) as left over from an older image,
     with their count, total size and the first few paths, and deleted only
     with prune: true; the rest are listed and never deleted. /home, /app/usr,
-    /app/test, /mnt, /tmp, /var, /etc and what config/storage_exclude_*.txt
+    /app/test, /mnt, /tmp, /var, /etc and what config/storage_exclude_common.txt and boards/*/storage_exclude.txt
     leaves out of the images (apps put later) are not looked at. Build first: the tree
     is what the last build left. On the
     ESP32-P4 it first checks the board's partition table and font image

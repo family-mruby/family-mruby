@@ -64,7 +64,7 @@
 #   fmrb_web.rb click 6 8 sleep 500 key enter sleep 1000 screenshot out.png
 #
 # Options: --port N (default 8006), --host H (default localhost),
-#          --layout us|jp (default: keyboard_layout from system_conf_wasm.toml),
+#          --layout us|jp (default: keyboard_layout from boards/wasm/system_conf.toml),
 #          --timeout S (how long one command may wait for the page, default 25;
 #                       raise it while the machine is still booting)
 
@@ -78,7 +78,7 @@ require_relative "fmrb_input"     # keymap tables; its main() does not run
 
 ROOT = File.join(WEB_HERE, "..")
 CORE = File.join(ROOT, "fmruby-core")
-WASM_CONF = File.join(CORE, "config", "system_conf_wasm.toml")
+WASM_CONF = File.join(CORE, "config", "boards/wasm/system_conf.toml")
 STATE = File.join(CORE, "wasm", "build", "drive_browser.pid")
 
 # The ring's event types (wasm/backend/input_wasm.c) and the firmware's

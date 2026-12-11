@@ -313,7 +313,7 @@ class FmrbStorageSyncLeftoverTest < Minitest::Test
     assert_equal [], sync(prune: true)[:leftover][:paths]
   end
 
-  # What the build leaves out of its images (config/storage_exclude_*.txt
+  # What the build leaves out of its images (config/storage_exclude_common.txt and config/boards/*/storage_exclude.txt
   # next to build/storage_root) was put over WiFi later: never a leftover.
   def test_what_the_images_leave_out_is_kept
     base = Dir.mktmpdir("fmrb-sync-core")

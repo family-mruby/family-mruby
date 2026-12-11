@@ -33,7 +33,7 @@
 #                                         # as if the IME had committed it
 #   fmrb_input.rb --layout jp ...         # keyboard layout for text/key
 #                                         # (default: keyboard_layout from
-#                                         #  config/system_conf_linux.toml)
+#                                         #  config/boards/linux/system_conf.toml)
 #   fmrb_input.rb --socket PATH ...       # send to another socket: the native
 #                                         # program's (tools/fmrb_native.rb
 #                                         # passes <run dir>/inject). Also
@@ -95,12 +95,12 @@ KMOD_ALT   = 0x04   # HID_KBD_MOD_LALT (SDL KMOD_LALT 0x100, folded down)
 # coded to US, "PRINT \"X\"" arrived as PRINT *X* on a jp configured system.
 HERE = File.dirname(File.expand_path(__FILE__))
 KEYMAP_C = File.join(HERE, "..", "fmruby-core", "main", "drivers", "usb", "fmrb_keymap.c")
-# The config actually in use is the generated one; config/system_conf_linux.toml
+# The config actually in use is the generated one; config/boards/linux/system_conf.toml
 # is only the Retro source for it (a Modern HW target builds the sim from
-# config/system_conf_linux_p4.toml instead).
+# config/boards/linux_p4/system_conf.toml instead).
 SYSTEM_CONF_CANDIDATES = [
   File.join(HERE, "..", "fmruby-core", "flash", "etc", "system_conf.toml"),
-  File.join(HERE, "..", "fmruby-core", "config", "system_conf_linux.toml"),
+  File.join(HERE, "..", "fmruby-core", "config", "boards", "linux", "system_conf.toml"),
 ]
 
 CHAR_LITERALS = {

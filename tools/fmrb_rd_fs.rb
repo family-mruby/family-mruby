@@ -60,7 +60,7 @@
 # /lib, /boot, /bin, /cache and the /app folders the build has) as left
 # over from an older image, with their count and size, deleted only with
 # --prune; elsewhere as they are, never deleted. /home, /app/usr, /app/test,
-# /mnt, /tmp, /var, /etc and what fmruby-core/config/storage_exclude_*.txt
+# /mnt, /tmp, /var, /etc and what fmruby-core/config/storage_exclude_common.txt and boards/*/storage_exclude.txt
 # leaves out of the images (apps put over WiFi later) are not looked at. This is what follows
 # an app-only flash (rake flash:app_sync). When it sent anything it then asks
 # the desktop to read /app again (POST /app/rescan), since the launcher keeps
@@ -611,7 +611,8 @@ class FmrbStorageSync
   # over WiFi, the card, RAM, the board's own state and its settings (/etc:
   # system_conf.toml, a development build's wifi.toml and the like, which an
   # image of another build may not have). Whatever the build leaves out of
-  # every storage image (fmruby-core/config/storage_exclude_*.txt: files put
+  # every storage image (fmruby-core/config/storage_exclude_common.txt and
+  # config/boards/*/storage_exclude.txt: files put
   # over WiFi later, such as the test tones) is kept too (excluded_paths).
   KEEP = ["/home", "/app/usr", "/app/test", "/mnt", "/tmp", "/var", "/etc"].freeze
   # How many of the left-over paths a summary names.
@@ -676,12 +677,15 @@ class FmrbStorageSync
   end
 
   # What the build leaves out of the storage images, as board paths: the
-  # lines of every config/storage_exclude_*.txt next to the storage tree
+  # lines of config/storage_exclude_common.txt and every
+  # config/boards/*/storage_exclude.txt next to the storage tree
   # (<fmruby-core>/build/storage_root -> <fmruby-core>/config). None when
   # the tree is somewhere else.
   def self.excluded_paths(local_root)
     dir = File.expand_path("../../config", local_root)
-    Dir.glob(File.join(dir, "storage_exclude_*.txt")).sort.flat_map do |f|
+    files = Dir.glob(File.join(dir, "storage_exclude_common.txt")) +
+            Dir.glob(File.join(dir, "boards", "*", "storage_exclude.txt")).sort
+    files.flat_map do |f|
       File.readlines(f).map { |l| l.sub(/#.*/, "").strip }.reject(&:empty?).map { |l| "/#{l.chomp('/')}" }
     end.uniq
   end
