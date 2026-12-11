@@ -79,14 +79,14 @@ SPECIAL_KEYS = {
 }
 (1..12).each { |i| SPECIAL_KEYS["f#{i}"] = [58 + i - 1, 0] }
 
-# Modifier byte values as the Linux sim input path expects them: sdl2-display
-# forwards SDL keysym.mod (low byte) and usb_task_linux.c maps SHIFT/CTRL to the
-# canonical FMRB_KEYMAP_MOD layout. NOTE: SDL's ALT bit is 0x100, truncated to
-# the low byte before it reaches the sim, so alt+ is UNRECOVERABLE in the Linux
-# sim (it works on real HW via USB HID). Use mouse clicks for Alt-only menus.
-KMOD_SHIFT = 0x01   # SDL KMOD_LSHIFT
-KMOD_CTRL  = 0x40   # SDL KMOD_LCTRL
-KMOD_ALT   = 0x00   # unrecoverable in the sim (see note above)
+# Modifier byte values as the Linux sim input path expects them (HID_KBD_MOD_*
+# in fmruby-core/components/fmrb_wire/include/fmrb_hid_event.h): SDL's
+# keysym.mod low byte for Shift/Ctrl, with Alt folded into a bit SDL leaves
+# unused there. usb_task_linux.c (and the native program) map it to the
+# canonical FMRB_KEYMAP_MOD layout.
+KMOD_SHIFT = 0x01   # HID_KBD_MOD_LSHIFT (SDL KMOD_LSHIFT)
+KMOD_CTRL  = 0x40   # HID_KBD_MOD_LCTRL (SDL KMOD_LCTRL)
+KMOD_ALT   = 0x04   # HID_KBD_MOD_LALT (SDL KMOD_LALT 0x100, folded down)
 
 # Character to key mapping. The device converts scancode + shift to a character
 # with the table in fmruby-core/main/drivers/usb/fmrb_keymap.c, honouring
