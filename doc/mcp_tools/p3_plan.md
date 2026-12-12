@@ -59,7 +59,7 @@ P4 (CLAUDE.md 短縮) はやらない。
   (P2 と違い HTTP でなく独自 TCP。クライアント CLI へ委譲する。)
 - 解像度の期待値は fmruby-core/.env の FMRB_HW_TARGET から:
   NARYAv3 / ATOM_DISPLAY → **320x240**、TAB5 / NARYAv4 → **426x240**
-  (rakelib/build.rake が p4 系なら config/system_conf_linux_p4.toml を選ぶ)。
+  (rakelib/build.rake が p4 系なら config/boards/linux_p4/system_conf.toml を選ぶ)。
   注意: 環境変数がファイルの値を上書きする仕様 (dotenv) なので、
   「.env と違うターゲットで build された」可能性はゼロではない。照合が
   外れたときのエラーには両方の可能性 (解像度持ち越し / .env と build の

@@ -86,10 +86,10 @@ RUN bash -c '\
     source /opt/esp/idf/export.sh && \
     rake setup && \
     SPINEL_GEN_TARGET=linux rake spinel:gen && \
-    cp config/system_conf_linux.toml flash/etc/system_conf.toml && \
+    cp config/boards/linux/system_conf.toml flash/etc/system_conf.toml && \
     export IDF_TARGET=linux && \
-    idf.py --preview -DSDKCONFIG_DEFAULTS="config/sdkconfig.defaults.linux" set-target linux && \
-    idf.py --preview -DSDKCONFIG_DEFAULTS="config/sdkconfig.defaults.linux" -DCMAKE_BUILD_TYPE=Debug build'
+    idf.py --preview -DSDKCONFIG_DEFAULTS="config/boards/linux/sdkconfig.defaults" set-target linux && \
+    idf.py --preview -DSDKCONFIG_DEFAULTS="config/boards/linux/sdkconfig.defaults" -DCMAKE_BUILD_TYPE=Debug build'
 
 # ---------------------------------------------------------------------------
 # Stage 3: Build sdl2-display (the wire headers from builder-ga's fmruby-core)
