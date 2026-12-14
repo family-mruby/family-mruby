@@ -336,6 +336,37 @@ class FmrbStorageSyncLeftoverTest < Minitest::Test
     FileUtils.rm_rf(base) if base
   end
 
+  # Only the build's own board's list counts (FMRB_HW_TARGET in the build's
+  # CMakeCache.txt): the AtomS3R leaves app/demo out of its image, and that
+  # must not keep an old demo on a P4-Nano build's board.
+  def test_only_the_builds_board_list_keeps_files
+    base = Dir.mktmpdir("fmrb-sync-board")
+    root = File.join(base, "build", "storage_root")
+    FileUtils.mkdir_p(root)
+    FileUtils.cp_r(Dir.glob(File.join(@root, "*")), root)
+    FileUtils.mkdir_p(File.join(root, "app", "demo"))
+    File.write(File.join(root, "app", "demo", "new.app.rb"), "n")
+    File.write(File.join(base, "build", "CMakeCache.txt"), "X:STRING=1\nFMRB_HW_TARGET:STRING=NARYAv4\n")
+    %w[atoms3r naryav4].each { |b| FileUtils.mkdir_p(File.join(base, "config", "boards", b)) }
+    File.write(File.join(base, "config", "boards", "atoms3r", "storage_exclude.txt"), "app/demo   # no window\n")
+    File.write(File.join(base, "config", "boards", "naryav4", "storage_exclude.txt"), "usr/share/kept\n")
+    @board.add("/app/demo/new.app.rb", "n")
+    @board.add("/app/demo/old.app.rb", "1")
+    @board.add("/usr/share/kept/a.bin", "12")
+    assert_equal "naryav4", FmrbStorageSync.build_board(root)
+    assert_equal ["/usr/share/kept"], FmrbStorageSync.excluded_paths(root)
+    r = FmrbStorageSync.new(@board, ->(l) { @log << l }).run(root, prune: true)
+    assert_equal ["/app/demo/old.app.rb"], r[:leftover][:paths]
+    refute @board.files.key?("/app/demo/old.app.rb")
+    assert @board.files.key?("/usr/share/kept/a.bin")
+    # No cache to read: every board's list, as before.
+    File.delete(File.join(base, "build", "CMakeCache.txt"))
+    assert_nil FmrbStorageSync.build_board(root)
+    assert_equal ["/app/demo", "/usr/share/kept"], FmrbStorageSync.excluded_paths(root)
+  ensure
+    FileUtils.rm_rf(base) if base
+  end
+
   def test_a_dry_run_deletes_nothing
     old_image
     r = sync(prune: true, dry_run: true)

@@ -60,7 +60,7 @@
 # /lib, /boot, /bin, /cache and the /app folders the build has) as left
 # over from an older image, with their count and size, deleted only with
 # --prune; elsewhere as they are, never deleted. /home, /app/usr, /app/test,
-# /mnt, /tmp, /var, /etc and what fmruby-core/config/storage_exclude_common.txt and boards/*/storage_exclude.txt
+# /mnt, /tmp, /var, /etc and what fmruby-core/config/storage_exclude_common.txt and the build's board's boards/<target>/storage_exclude.txt
 # leaves out of the images (apps put over WiFi later) are not looked at. This is what follows
 # an app-only flash (rake flash:app_sync). When it sent anything it then asks
 # the desktop to read /app again (POST /app/rescan), since the launcher keeps
@@ -612,7 +612,7 @@ class FmrbStorageSync
   # system_conf.toml, a development build's wifi.toml and the like, which an
   # image of another build may not have). Whatever the build leaves out of
   # every storage image (fmruby-core/config/storage_exclude_common.txt and
-  # config/boards/*/storage_exclude.txt: files put
+  # config/boards/<target>/storage_exclude.txt of the build's board: files put
   # over WiFi later, such as the test tones) is kept too (excluded_paths).
   KEEP = ["/home", "/app/usr", "/app/test", "/mnt", "/tmp", "/var", "/etc"].freeze
   # How many of the left-over paths a summary names.
@@ -676,18 +676,37 @@ class FmrbStorageSync
     (KEEP + extra).any? { |k| path == k || path.start_with?("#{k}/") }
   end
 
-  # What the build leaves out of the storage images, as board paths: the
-  # lines of config/storage_exclude_common.txt and every
-  # config/boards/*/storage_exclude.txt next to the storage tree
-  # (<fmruby-core>/build/storage_root -> <fmruby-core>/config). None when
+  # What the build leaves out of its storage image, as board paths: the
+  # lines of config/storage_exclude_common.txt and of the build's own board's
+  # config/boards/<target>/storage_exclude.txt, next to the storage tree
+  # (<fmruby-core>/build/storage_root -> <fmruby-core>/config). The board is
+  # the build's FMRB_HW_TARGET (build/CMakeCache.txt; none set is the NARYA
+  # v3, as CMakeLists.txt reads it). Only that board's list: another board's
+  # (the AtomS3R leaves app/demo, app/python ... out) would keep those folders
+  # here too, and an old demo in them would never count as left over. When
+  # the build's board cannot be read, every board's list, as before (keeping
+  # too much rather than deleting what a board was meant to keep). None when
   # the tree is somewhere else.
   def self.excluded_paths(local_root)
     dir = File.expand_path("../../config", local_root)
-    files = Dir.glob(File.join(dir, "storage_exclude_common.txt")) +
-            Dir.glob(File.join(dir, "boards", "*", "storage_exclude.txt")).sort
+    board = build_board(local_root)
+    boards = board ? [File.join(dir, "boards", board, "storage_exclude.txt")]
+                   : Dir.glob(File.join(dir, "boards", "*", "storage_exclude.txt")).sort
+    files = Dir.glob(File.join(dir, "storage_exclude_common.txt")) + boards.select { |f| File.file?(f) }
     files.flat_map do |f|
       File.readlines(f).map { |l| l.sub(/#.*/, "").strip }.reject(&:empty?).map { |l| "/#{l.chomp('/')}" }
     end.uniq
+  end
+
+  # The board the storage tree was built for, lower-cased as config/boards/
+  # names it (from the build's CMakeCache.txt next to storage_root), or nil
+  # when there is no cache to read.
+  def self.build_board(local_root)
+    cache = File.expand_path("../CMakeCache.txt", local_root)
+    return nil unless File.file?(cache)
+    line = File.foreach(cache).find { |l| l.start_with?("FMRB_HW_TARGET:") }
+    target = line ? line.split("=", 2)[1].to_s.strip : ""
+    target.empty? ? "naryav3" : target.downcase
   end
 
   # The system's part (PRUNE_AREAS, and /app/<folder> when the build has that
