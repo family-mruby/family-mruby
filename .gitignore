@@ -5,6 +5,7 @@ family-mruby-sdk/
 asterism-zenoh/
 picoruby-asterism-zenoh/
 fmruby-graphics-audio/
+fmruby-web/
 fmrb-audio-tools/
 sandbox/
 .vscode/
