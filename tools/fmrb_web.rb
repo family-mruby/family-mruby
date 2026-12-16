@@ -25,6 +25,7 @@
 #   fmrb_web.rb sleep MS
 #   fmrb_web.rb ls PATH | cat PATH | get PATH LOCAL | put LOCAL PATH | rm PATH
 #   fmrb_web.rb launch PATH                     # open an app by its path
+#   fmrb_web.rb kill PID                        # stop a user app by its pid
 #   fmrb_web.rb seed LOCAL PATH [LOCAL PATH]... # files written at every boot
 #   fmrb_web.rb seed --clear                    # of this tab (next reload on)
 #   fmrb_web.rb reload                          # reload the page (boots again)
@@ -360,6 +361,13 @@ def run_commands(argv)
       # launch_wasm.c slot). Prints {"pid": N}.
       flush.call
       puts JSON.generate(request({ "op" => "launch", "path" => argv[i + 1] }))
+      i += 2
+    when "kill"
+      # Stop a user app by the pid launch printed (the page's second slot in
+      # launch_wasm.c), so new files can be put and the app opened again
+      # without reloading the page.
+      flush.call
+      puts JSON.generate(request({ "op" => "kill", "pid" => Integer(argv[i + 1]) }))
       i += 2
     when "seed"
       # seed LOCAL PATH [LOCAL PATH]... : files the page writes at every boot
