@@ -990,7 +990,7 @@ SIM_INPUT = MCP::Tool.define(
     `commands` is one string, executed left to right:
 
       move X Y | click X Y | down X Y | up X Y | key NAME | key shift+NAME
-      text "STRING" | sleep MS
+      keydown NAME | keyup NAME | text "STRING" | sleep MS
 
     Quote a string that contains spaces: text "hello world" arrives as one
     argument. A double click is click, sleep 120, click.
@@ -1006,9 +1006,10 @@ SIM_INPUT = MCP::Tool.define(
       - Kana input: toggle with key ctrl+space (works on any layout);
         key zenkaku only on a JP layout. In kana mode `text` becomes romaji
         composition (text "kya" gives きゃ).
-      - A key press cannot be held: press and release are 40ms apart and get
-        swallowed by the 50ms tick, so a game that needs a held key cannot be
-        driven from here -- ask the user.
+      - `key` is a tap (press and release 40ms apart; a game that polls on a
+        50ms tick may miss it). To hold a key, as a game's walk needs, use
+        keydown NAME, sleep MS, keyup NAME (e.g. "keydown right sleep 3000
+        keyup right").
       - A newly added app does not appear in the launcher until it is
         rescanned (right-click, i.e. click with button 3). Launching by path
         with sim_app skips the launcher entirely.
@@ -1232,12 +1233,12 @@ NATIVE_INPUT = MCP::Tool.define(
     sim's vocabulary (tools/fmrb_input.rb), one string left to right:
 
       move X Y | click X Y | down X Y | up X Y | key NAME | key shift+NAME
-      text "STRING" | sleep MS
+      keydown NAME | keyup NAME | text "STRING" | sleep MS
 
     Coordinates are frame coordinates (426x240, or 640x360 in the
     high-resolution mode). Keys follow keyboard_layout of the program's own
     /etc/system_conf.toml (~/.local/share/family-mruby-dev/etc). As on the
-    sim, alt+ is carried and a key cannot be held.
+    sim, alt+ is carried, and a key is held with keydown NAME ... keyup NAME.
 
     #{NATIVE_NOTE}
   DESC
@@ -1496,9 +1497,11 @@ WEB_INPUT = MCP::Tool.define(
     configured layout (the quotes in text 'puts "hi"' land correctly on a JP
     keyboard). alt+ works here, as on the sim.
 
-    A key press cannot be held: press and release are 40 ms apart and get
-    swallowed by the tick, so a game that needs a held key cannot be driven
-    from here -- ask the user.
+    A key press cannot be held here (the page's relay has no keydown/keyup
+    yet; the sim, the native program and the Modern boards have them): press
+    and release are 40 ms apart and get swallowed by the tick, so a game that
+    needs a held key cannot be driven from here -- use the native program,
+    or ask the user.
 
     #{WEB_NOTE}
   DESC
