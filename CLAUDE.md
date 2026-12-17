@@ -7,6 +7,8 @@
 
 ビルドはそれぞれのリポジトリで行う。
 
+AI エージェントの作業の決まり (任せ方・確認の絞り方・ユーザが決めること・公開物に入れないもの ほか) は doc/agent_workflow.md。
+
 ## fmruby-core
 
 fmruby-core/CLAUDE.md を参照する
