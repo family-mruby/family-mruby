@@ -79,6 +79,10 @@ services:
     # WSL2 -> Windows localhost forwarding makes it reachable as localhost:5555.
     ports:
       - "5555:5555"
+      # The Web apps (fmruby-core doc/rack_server): an app's rack_port 8080
+      # in the sim is the host's 18080, on loopback only, so the native
+      # program (a host process) can listen on 8080 beside it.
+      - "127.0.0.1:18080:8080"
     depends_on:
       fmruby-graphics-audio:
         condition: service_healthy
