@@ -259,11 +259,16 @@ fmruby-core/config/build.env (git に入っている既定) の順に効く)。
 - `M1|`: ブートステップごとの内蔵 RAM スナップショット
   (`M1|ラベル|internal=..|largest=..|psram=..`)。隣接行の差分が各ステップの
   消費。アプリ起動ごとに `spawn:<名前>` 行も出る (doc/reference/internal_ram_budget.md)。
-- 10 秒周期ダンプ: `fmrb_task:` が各タスクの stack high-water (Free 列、
+- 状態の表: ふだんは起動の約 30 秒後に 1 回だけ。10 秒ごとに出すのは端末の
+  `/etc/system_conf.toml` を `uart_stats = true` にしたとき (Config の「デバッグログ」、
+  再起動で効く)。今の値は出さなくても `GET /sys/info`・`/app/list` で読める。
+  `fmrb_task:` が各タスクの stack high-water (Free 列、
   単調悪化なので最後の値 = セッション最悪値)、`fmrb_app:` が VM プールと
   Spinel の ExcHW (例外/catch スタック深さ)。
-- 入力遅延は `spx: hid_lat` (1000 イベントごと)、GFX は `GFX STATS`。
-- ブートの健全性は crash マーカー (`Guru|abort`) 0 件と、周期ダンプの
+- 入力遅延は `spx: hid_lat` (1000 イベントごと)、GFX は `GFX STATS` (`uart_stats = true` のとき)。
+- リリースのファームは、設定を読んだ後は警告とエラーしか UART に出さない
+  (`uart_log = "all"` で全部。fmruby-core/doc/uart_log/plan.md)。
+- ブートの健全性は crash マーカー (`Guru|abort`) 0 件と、状態の表の
   `IRAM free:` が想定値であること。
 
 ## 注意

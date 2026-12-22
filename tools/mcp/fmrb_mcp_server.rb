@@ -163,9 +163,12 @@ SERIAL_LOG = MCP::Tool.define(
     Useful filters for this firmware:
       "Guru"     crash markers; a healthy boot has none (also try "abort")
       "M1|"      per-step internal RAM snapshots during boot
-      "fmrb_task:" 10s dump of per-task stack high-water marks
+      "fmrb_task:" per-task stack high-water marks, once about 30 s after
+                 boot (every 10 s with uart_stats = true in the board's
+                 /etc/system_conf.toml; GET /sys/info has them any time)
       "fmrb_app:"  VM pool and Spinel exception-stack depth
       "spx: hid_lat" input latency, "GFX STATS" graphics timing
+                 (the latter with uart_stats = true)
       "rst:0x"   reset causes -- a new one here means the board rebooted.
                  On a Tab5 an attach shows "rst:0x17 (CHIP_USB_UART_RESET)";
                  anything appearing later means something really did reset it
