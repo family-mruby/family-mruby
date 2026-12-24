@@ -57,10 +57,10 @@
 # (/etc/system_conf.toml; --conf sends it too) alone: a missing file or a
 # different size is sent, an equal size is compared by MD5. Files the board
 # has and the build does not are listed: in the system's part (/usr, /help,
-# /lib, /boot, /bin, /cache and the /app folders the build has) as left
+# /lib, /boot, /bin and the /app folders the build has) as left
 # over from an older image, with their count and size, deleted only with
 # --prune; elsewhere as they are, never deleted. /home, /app/usr, /app/test,
-# /mnt, /tmp, /var, /etc and what fmruby-core/config/storage_exclude_common.txt and the build's board's boards/<target>/storage_exclude.txt
+# /mnt, /tmp, /var, /cache, /etc and what fmruby-core/config/storage_exclude_common.txt and the build's board's boards/<target>/storage_exclude.txt
 # leaves out of the images (apps put over WiFi later) are not looked at. This is what follows
 # an app-only flash (rake flash:app_sync). When it sent anything it then asks
 # the desktop to read /app again (POST /app/rescan), since the launcher keeps
@@ -606,15 +606,17 @@ class FmrbStorageSync
   # have is left over from an older image. It is listed after the sync and
   # deleted only when asked (prune; PRUNE=1 for rake flash:app_sync). The
   # folders under /app the build has count too (prune_area?).
-  PRUNE_AREAS = ["/usr", "/help", "/lib", "/boot", "/bin", "/cache"].freeze
+  PRUNE_AREAS = ["/usr", "/help", "/lib", "/boot", "/bin"].freeze
   # Neither listed nor deleted: the user's files and apps, the test apps sent
-  # over WiFi, the card, RAM, the board's own state and its settings (/etc:
+  # over WiFi, the card, RAM, the board's own state, what the running firmware
+  # and its apps keep in /cache (icons, pictures: in use, and in no image) and
+  # the settings (/etc:
   # system_conf.toml, a development build's wifi.toml and the like, which an
   # image of another build may not have). Whatever the build leaves out of
   # every storage image (fmruby-core/config/storage_exclude_common.txt and
   # config/boards/<target>/storage_exclude.txt of the build's board: files put
   # over WiFi later, such as the test tones) is kept too (excluded_paths).
-  KEEP = ["/home", "/app/usr", "/app/test", "/mnt", "/tmp", "/var", "/etc"].freeze
+  KEEP = ["/home", "/app/usr", "/app/test", "/mnt", "/tmp", "/var", "/etc", "/cache"].freeze
   # How many of the left-over paths a summary names.
   LIST_HEAD = 8
 

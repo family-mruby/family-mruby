@@ -247,7 +247,6 @@ class FmrbStorageSyncLeftoverTest < Minitest::Test
     @board.add("/help/Old.txt", "123")
     @board.add("/app/demo/removed.app.rb", "1234")
     @board.add("/bin/x", "1")
-    @board.add("/cache/launcher/icon.bmp", "12")
     @board.add("/etc/old.toml", "1")
   end
 
@@ -259,6 +258,7 @@ class FmrbStorageSyncLeftoverTest < Minitest::Test
     @board.add("/tmp/x")
     @board.add("/var/log/x")
     @board.add("/var/cache/launcher_index")
+    @board.add("/cache/launcher/icon.bmp", "12") # made by the running desktop
     @board.add("/etc/system_conf.toml", "the board's settings")
     @board.add("/app/other/thing.app.rb") # a folder the image does not have
     @board.add("/data/x")
@@ -270,11 +270,11 @@ class FmrbStorageSyncLeftoverTest < Minitest::Test
     r = sync
     left = r[:leftover]
     # /etc is never among them (the board's settings live there).
-    assert_equal ["/app/demo/removed.app.rb", "/bin/x", "/cache/launcher", "/help/Old.txt",
+    assert_equal ["/app/demo/removed.app.rb", "/bin/x", "/help/Old.txt",
                   "/usr/share/doc/old.md", "/usr/share/gone"], left[:paths]
-    assert_equal ["/cache/launcher", "/usr/share/gone"], left[:dirs]
-    assert_equal 7, left[:files]
-    assert_equal 5 + 10 + 2 + 3 + 4 + 1 + 2, left[:bytes]
+    assert_equal ["/usr/share/gone"], left[:dirs]
+    assert_equal 6, left[:files]
+    assert_equal 5 + 10 + 2 + 3 + 4 + 1, left[:bytes]
     assert_equal 0, left[:deleted]
     # Not deleted without prune.
     assert @board.files.key?("/usr/share/gone/one.png")
@@ -287,7 +287,7 @@ class FmrbStorageSyncLeftoverTest < Minitest::Test
     r = sync(prune: true)
     assert_equal [], r[:leftover][:paths]
     all = r[:leftover][:paths] + r[:extra]
-    %w[/home /app/usr /app/test /mnt /tmp /var /etc/system_conf.toml].each do |k|
+    %w[/home /app/usr /app/test /mnt /tmp /var /cache /etc/system_conf.toml].each do |k|
       refute(all.any? { |p| p == k || p.start_with?("#{k}/") }, k)
     end
     assert_equal "the board's settings", @board.files["/etc/system_conf.toml"]
@@ -299,14 +299,14 @@ class FmrbStorageSyncLeftoverTest < Minitest::Test
     old_image
     users_and_boards_own
     r = sync(prune: true)
-    assert_equal 7, r[:leftover][:deleted]
+    assert_equal 6, r[:leftover][:deleted]
     gone = %w[/usr/share/doc/old.md /usr/share/gone/one.png /usr/share/gone/two.png /help/Old.txt
-              /app/demo/removed.app.rb /bin/x /cache/launcher/icon.bmp]
+              /app/demo/removed.app.rb /bin/x]
     gone.each { |p| refute @board.files.key?(p), p }
     refute_includes @board.dirs, "/usr/share/gone"
     BUILD.each { |b| assert @board.files.key?("/#{b}"), b }
     %w[/home/notes.txt /app/usr/mine.app.rb /app/test/t.app.rb /data/x /app/other/thing.app.rb
-       /etc/old.toml].each do |p|
+       /etc/old.toml /cache/launcher/icon.bmp].each do |p|
       assert @board.files.key?(p), p
     end
     # Synced again: nothing left over.
@@ -378,12 +378,12 @@ class FmrbStorageSyncLeftoverTest < Minitest::Test
     old_image
     r = sync
     lines = FmrbStorageSync.leftover_lines(r[:leftover], prune: false)
-    assert_match(/7 files, 27 bytes/, lines[0])
+    assert_match(/6 files, 25 bytes/, lines[0])
     assert_includes lines, "  /usr/share/gone/"
     assert_equal "left as they are (PRUNE=1 deletes them)", lines.last
-    assert_equal 1 + 6 + 1, lines.size
+    assert_equal 1 + 5 + 1, lines.size
     r = sync(prune: true)
-    assert_equal "deleted 7 files", FmrbStorageSync.leftover_lines(r[:leftover], prune: true).last
+    assert_equal "deleted 6 files", FmrbStorageSync.leftover_lines(r[:leftover], prune: true).last
     assert_equal [], FmrbStorageSync.leftover_lines(sync[:leftover], prune: false)
   end
 
