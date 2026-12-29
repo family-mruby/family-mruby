@@ -24,7 +24,7 @@ For more details, please refer to the following blog post:
 
 ### family-mruby-doc
 
-Comprehensive documentation including usage instructions and design information for Family mruby.
+Usage instructions and design information for Family mruby.
 
 [https://family-mruby.github.io](https://family-mruby.github.io)
 
@@ -35,18 +35,18 @@ Comprehensive documentation including usage instructions and design information 
 [![Family mruby Web Studio](doc/studio.png)](https://family-mruby.github.io/studio/)
 
 The whole machine -- the FreeRTOS kernel, the Ruby VM, the desktop, the editor and the
-sound chip -- compiled to WebAssembly. Open the page and click the screen to switch it on;
-the click is also what lets the browser make sound.
+sound chip -- compiled to WebAssembly. Open the page and click the screen to start it;
+the click also allows the browser to play sound.
 
 [https://family-mruby.github.io/studio/](https://family-mruby.github.io/studio/)
 
 It is the same firmware the boards run, so the apps, the editor and Japanese input behave
-as they do on hardware. What you save stays in your browser and can be carried out as one
+as they do on hardware. What you save stays in your browser and can be downloaded as one
 file. Desktop Chrome or Firefox, and a keyboard.
 
 ### Flash Real Hardware from the Web Installer
 
-If you have the hardware (a NARYA board or an M5Stack Tab5), you can flash the firmware from your browser alone:
+If you have the hardware (a NARYA board or an M5Stack Tab5), you can flash the firmware from your browser:
 
 [https://family-mruby.github.io/family-mruby-installer/](https://family-mruby.github.io/family-mruby-installer/)
 
@@ -62,7 +62,7 @@ docker run --rm -p 6080:6080 ghcr.io/family-mruby/fmruby-desktop:latest
 
 Open http://localhost:6080/vnc.html in your browser. The Family mruby OS desktop will appear in the VNC viewer.
 
-Tested on Linux and Windows (WSL2). No VNC client is required -- everything runs in the browser via noVNC.
+Tested on Linux and Windows (WSL2). No VNC client is required; the desktop is shown in the browser via noVNC.
 An ARM64 image is also available, so it should work on Mac as well, though this has not been verified.
 
 > Note: Audio is not supported in the VNC environment.
@@ -131,7 +131,7 @@ For Retro, build both fmruby-core (ESP32-S3) and fmruby-graphics-audio (ESP32):
 rake build:esp32
 ```
 
-For Modern (M5Stack Tab5), build fmruby-core only (single-chip configuration, fmruby-graphics-audio is not needed). The target is selected either on the command line or by setting `FMRB_HW_TARGET` in `fmruby-core/.env` (this machine's settings, not tracked; see `fmruby-core/.env.example`). The command line wins over `.env`, which wins over the tracked defaults in `fmruby-core/config/build.env`:
+For Modern (M5Stack Tab5), build fmruby-core only (single-chip configuration, fmruby-graphics-audio is not needed). The target is selected either on the command line or by setting `FMRB_HW_TARGET` in `fmruby-core/.env` (this machine's settings, not tracked; see `fmruby-core/.env.example`). The command line takes precedence over `.env`, and `.env` over the tracked defaults in `fmruby-core/config/build.env`:
 
 ```bash
 cd fmruby-core

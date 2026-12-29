@@ -15,12 +15,12 @@ Japanese version: [README.ja.md](README.ja.md)
 This is an **attach-style** debugger. There is no special "debug mode" or
 debug build:
 
-- Family mruby is started **normally** (the usual GUI simulation). The
+- Family mruby is started as usual (the GUI simulation). The
   `fmrb_debugd` daemon is always part of the Linux build and starts listening
   on TCP 5555 automatically.
-- VSCode attaches **later**, to an app that is already running. Until you
-  attach, the VM runs with zero debugger overhead. When you disconnect, the
-  app just keeps running.
+- VSCode attaches to an app that is already running. Until you
+  attach, the VM runs without debugger overhead. When you disconnect, the
+  app keeps running.
 - Only the attached app stops at breakpoints. The desktop, other apps, and
   the GUI keep running while it is parked.
 
@@ -37,17 +37,17 @@ GUI -> attach from VSCode**.
 
 ## Step 1: Start Family mruby (normal GUI startup)
 
-In a WSL shell at the repo root, start the stack the way you always do:
+In a WSL shell at the repo root, start the stack:
 
 ```bash
 docker compose up          # GUI window appears (WSLg)
 ```
 
-That is all. `docker-compose.yml` already publishes the debug port
+`docker-compose.yml` publishes the debug port
 (`5555:5555` on the core service), and debugd is running inside fmruby-core
-from boot. You do NOT need `dev_run_check.sh` — that script is the headless
-variant used by the autonomous tests; it exposes the same port and works the
-same way (`tools/dev_run_check.sh --keep`) if you ever want no GUI.
+from boot. `dev_run_check.sh` is not needed: it is the headless
+variant used by the autonomous tests. It exposes the same port, so use it
+(`tools/dev_run_check.sh --keep`) to run without a GUI.
 
 To check that debugd is reachable:
 
@@ -147,7 +147,7 @@ debugging still works from there thanks to WSL2's localhost forwarding.
    **"fmrb: attach over BLE (pick app)"** from the configuration dropdown.
    The extension scans for a `Family-mruby-*` device, connects, and shows a
    QuickPick of the running VMs — select the app and you are attached.
-3. Breakpoints, stepping and disconnect work exactly as in step 4 above.
+3. Breakpoints, stepping and disconnect work as in step 4 above.
 
 `pythonPath` defaults to `py` on Windows (the UI host) and `python3`
 elsewhere; set it explicitly only if you need a specific interpreter.
@@ -203,7 +203,7 @@ the stack as usual (`Ctrl-C` / `docker compose down`). If you forget to
 disconnect, the TCP drop makes debugd auto-detach everything, so the stack
 still shuts down cleanly.
 
-If you restart the stack, just re-attach; nothing on the VSCode side needs to
+If you restart the stack, attach again; nothing on the VSCode side needs to
 change.
 
 ## Notes

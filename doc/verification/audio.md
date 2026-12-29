@@ -1,6 +1,6 @@
 # 音の確認 (ヘッドレスでもできる)
 
-**スピーカーに出さなくても、音は数値で確認できる**。経路が 2 つある
+スピーカーに出さなくても、音を数値で確認できる。経路が 2 つある
 (いずれも CLI のまま)。
 
 ## 内蔵音源 (APU) の音を波形で見る
@@ -10,15 +10,15 @@ ruby tools/fmrb_audio_probe.rb [--duration 秒] [--dump out.wav]
 ```
 
 - graphics-audio が共有メモリのリングに書いた合成済みの音を読む。
-  ピーク・RMS・音のあった窓数を出す。`--dump` で WAV に落とせば
-  周波数解析して音高まで測れる。
-- ヘッドレス (SDL dummy) でも読める。**音が鳴っているか / 複数の声が
-  同時に出ているか**の判定はこれで足りる。
+  ピーク・RMS・音のあった区間の数を出す。`--dump` で WAV に書き出すと、
+  周波数解析で音高も測れる。
+- ヘッドレス (SDL dummy) でも読める。音が鳴っているか、複数の声が
+  同時に出ているかは、これで判定できる。
 
 ## 外部 MIDI 出力 (シリアル) をバイト列で見る / GM 音源で鳴らす
 
 ```
-# 1. 受け皿を先に起動する (FIFO fmruby-core/midi_out.fifo をこのツールが作る)
+# 1. モニタを先に起動する (FIFO fmruby-core/midi_out.fifo をこのツールが作る)
 ruby tools/fmrb_midi_monitor.rb [--hex] [--log out.jsonl] [--duration 秒]
 
 # 2. 別途 sim を起動し、MIDI アプリで出力先を serial に切り替える
@@ -27,7 +27,7 @@ ruby tools/fmrb_midi_monitor.rb [--hex] [--log out.jsonl] [--duration 秒]
 ```
 
 - 出力例: `note on ch1 C4 vel=100 [90 3C 64]` (到着時刻つき)。
-  **テンポや音符間隔はこの到着時刻で実測できる** (波形より正確)。
+  テンポや音符間隔はこの到着時刻から測れる (波形より正確)。
 - **GM 音源で実際に鳴らす**なら `--fluidsynth --soundfont /usr/share/sounds/sf2/FluidR3_GM.sf2`。
   WSL2 では ALSA シーケンサが無いので fluidsynth のコマンドシェルに流して
   PulseAudio で鳴らす形。パッケージは `sudo apt-get install -y fluidsynth

@@ -30,23 +30,23 @@ Family mrubyの使い方、設計情報のドキュメントです。
 
 ## 動作を簡単に試す方法
 
-### ブラウザだけで試す
+### ブラウザで試す
 
 [![Family mruby Web Studio](doc/studio.png)](https://family-mruby.github.io/studio/)
 
-FreeRTOS カーネル、Ruby VM、デスクトップ、エディタ、音源まで、機械まるごとを
-WebAssembly にしたものです。ページを開いて画面をクリックすると電源が入ります
-(このクリックがブラウザに音を出す許可も与えます)。
+FreeRTOS カーネル、Ruby VM、デスクトップ、エディタ、音源を含むシステム全体を
+WebAssembly にしたものです。ページを開いて画面をクリックすると起動します
+(クリックすると、ブラウザで音も出るようになります)。
 
 [https://family-mruby.github.io/studio/](https://family-mruby.github.io/studio/)
 
 実機と同じファームウェアなので、アプリもエディタも日本語入力も実機と同じように動きます。
-保存したものはブラウザの中に残り、まとめて 1 つのファイルとして持ち出せます。
+保存したものはブラウザの中に残り、1 つのファイルにまとめてダウンロードできます。
 パソコンの Chrome か Firefox と、キーボードが要ります。
 
 ### Web Installer で実機に書き込む
 
-実機 (NARYAボード / M5Stack Tab5) を持っている場合は、ブラウザだけでファームウェアを書き込めます：
+実機 (NARYAボード / M5Stack Tab5) を持っている場合は、ブラウザからファームウェアを書き込めます：
 
 [https://family-mruby.github.io/family-mruby-installer/](https://family-mruby.github.io/family-mruby-installer/)
 
@@ -62,7 +62,7 @@ docker run --rm -p 6080:6080 ghcr.io/family-mruby/fmruby-desktop:latest
 
 ブラウザで http://localhost:6080/vnc.html を開くと、VNCビューア上にFamily mruby OSのデスクトップが表示されます。
 
-Linux、Windows (WSL2) での動作を確認しています。VNCクライアントは不要です -- noVNCによりブラウザだけで利用できます。
+Linux、Windows (WSL2) での動作を確認しています。noVNCを使うので、VNCクライアントは不要で、ブラウザから利用できます。
 ARM64のイメージも準備しているので、Macでも動作すると思いますが、未検証です。
 
 > 注意: VNC環境では音声は対応していません。
@@ -177,6 +177,6 @@ sdl2-display、fmruby-graphics-audio、fmruby-core がLinuxシミュレーショ
 ## 注意事項
 
 - 開発中のため、起動しないアプリケーションや、想定しないエラーが発生する可能性があります。
-- あくまでホビー用途を想定しており、安全性が求められる用途での使用は想定していません。
+- ホビー用途を想定しており、安全性が求められる用途での使用は想定していません。
 - ネットワーク機能（WiFi / BLE）にはアクセス制限がありません。リモートデスクトップ（HTTP / WebSocket）は同じネットワーク上の誰からの接続も受け付け、画面の閲覧とキーボード・マウス操作ができます。BLE の機能は、Retro・Tab5・NARYA v4 では既定で起動時に有効になります（設定の「BLE自動起動」で無効にできます。AtomS3R・StickS3 はセットアップモードのときだけ有効です）。有効な間はペアリングや暗号化を行っておらず、電波の届く範囲から接続して、アプリケーションの状態の閲覧や起動・停止、通常のファイルの読み書きができます。止めるには再起動が必要です。WiFi の接続情報は端末上に平文で保存されます。信頼できる環境でのみ、自己責任でご利用ください。インターネットに直接公開しないでください。
 - 本ソフトウェアは GNU General Public License v3 の下で配布されています。無保証（NO WARRANTY）で提供されます。詳細は [LICENSE](LICENSE) をご覧ください。

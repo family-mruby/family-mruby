@@ -13,15 +13,15 @@ Family mruby 上で動作中の PicoRuby VM を VSCode からデバッグする�
 
 これは**アタッチ型**デバッガであり、デバッグ専用の起動モードやビルドは存在しない:
 
-- Family mruby は**いつも通り普通に起動する** (GUI ありのシミュレーション)。
+- Family mruby は通常の手順で起動する (GUI ありのシミュレーション)。
   `fmrb_debugd` は Linux ビルドに常に入っており、起動と同時に TCP 5555 で
   待ち受けを始める。
-- VSCode は**あとから**、既に動いているアプリにアタッチする。アタッチするまで
-  VM 側のオーバーヘッドはゼロで、切断すればアプリはそのまま走行を続ける。
-- ブレークポイントで止まるのはアタッチしたアプリだけ。デスクトップ・他アプリ・
+- VSCode は、既に動いているアプリにアタッチする。アタッチするまで
+  VM 側のオーバーヘッドは無く、切断するとアプリは実行を続ける。
+- ブレークポイントではアタッチしたアプリが止まる。デスクトップ・他アプリ・
   GUI は停止中も動き続ける。
 
-つまり順序は常に:
+手順は次の順になる:
 **スタック起動 -> GUI で対象アプリを起動 -> VSCode からアタッチ**。
 
 ## 事前準備
@@ -35,13 +35,13 @@ Family mruby 上で動作中の PicoRuby VM を VSCode からデバッグする�
 
 ## 手順 1: Family mruby を起動する (通常の GUI 起動)
 
-WSL のシェルでリポジトリルートから、いつも通り:
+WSL のシェルで、リポジトリルートから起動する:
 
 ```bash
 docker compose up          # WSLg で GUI ウィンドウが出る
 ```
 
-これだけでよい。`docker-compose.yml` が core サービスのデバッグポート
+`docker-compose.yml` が core サービスのデバッグポート
 (`5555:5555`) を公開済みで、debugd は fmruby-core のブート時から動いている。
 `dev_run_check.sh` は**不要** (あれは自律テスト用のヘッドレス起動スクリプト。
 GUI なしで使いたい場合のみ `tools/dev_run_check.sh --keep`)。
@@ -64,7 +64,7 @@ VSCode がアタッチする前に、アプリが `ps` に出ている必要が�
 
 ## 手順 3: 拡張をインストールする (初回のみ)
 
-Extension Development Host (2 枚目のウィンドウ) は不要。いつも使っている
+Extension Development Host (2 枚目のウィンドウ) は不要。普段使っている
 VSCode ウィンドウ (`family-mruby` か `fmruby-core` を開いているもの) で:
 
 1. コマンドパレット (`Ctrl+Shift+P`) ->
@@ -89,7 +89,7 @@ VSCode ウィンドウ (`family-mruby` か `fmruby-core` を開いているも�
    `fmruby-core/flash/app/demo/kamon.app.rb`) にブレークポイントを置く。
    ヒットで停止し、コールスタックとローカル変数が見える。ステップ実行・
    pause・continue も通常どおり。
-3. 終わったらデバッグを停止 (disconnect)。アプリは走行再開する。
+3. 終わったらデバッグを停止 (disconnect)。アプリは実行を再開する。
    いつでも再アタッチできる。
 
 毎回同じアプリにアタッチするなら、`.vscode/launch.json` に固定してもよい
@@ -191,11 +191,11 @@ Host が `fmruby-core/` を開いた状態で起動する (`.vscode/launch.json`
 ## 終了のしかた
 
 先にデバッグセッションを切断してから (アプリをパークさせたままにしないため)、
-いつも通り `Ctrl-C` / `docker compose down` でスタックを落とす。切断を忘れても
+`Ctrl-C` / `docker compose down` でスタックを止める。切断を忘れても
 TCP 切断を検知して debugd が全 VM を自動 detach するので、スタックは正常に
 終了できる。
 
-スタックを再起動した場合は、再アタッチするだけでよい (VSCode 側の変更は不要)。
+スタックを再起動した場合は、再アタッチする (VSCode 側の変更は不要)。
 
 ## 補足
 
@@ -208,7 +208,7 @@ TCP 切断を検知して debugd が全 VM を自動 detach するので、ス�
   固まる (パーク方式の仕様)。止めずに観察したい場合は CLI クライアントの
   `ps` / `log_read` を使う。
 - `extensionKind: ["ui"]` は Phase 3 (BLE、Windows 側必須) のための設定。
-  Phase 2 ではアダプタは `localhost:5555` に繋がるだけ。
+  Phase 2 ではアダプタは `localhost:5555` に接続する。
 
 ## トラブルシューティング
 
