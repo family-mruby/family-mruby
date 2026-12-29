@@ -17,9 +17,9 @@ require "open3"
 TEXT = %w[.md .html .rb .rake .toml .js .mjs .ts .c .h .yml .yaml .txt].freeze
 SKIP = %r{\A(vendor|node_modules)/|(\A|/)doc/archive/|\Adoc/agent_workflow\.md\z|\Atools/wording_check\.rb\z}
 
-# A kind of build is a name and stays: ブラウザ版, ネイティブ版, 日本語版.
+# A kind of build is a name and stays: ブラウザ版, ネイティブ版, 日本語版, "Linux 版".
 RULES = [
-  [/(?:[のいた(（\d]|同じ|別|前|旧|新|各|全|両|次|現行|最新) ?版(?![画権])|(?:\A|[\s、。|・「])版(?=[はがをにのでと番数])|版(?:番号|数)/, "バージョン"],
+  [/(?:[のいた(（\d]|同じ|別|前|旧|新|各|全|両|次|現行|最新) ?版(?![画権])|(?:\A|(?<![A-Za-z])\s|[、。|・「])版(?=[はがをにのでと番数])|版(?:番号|数)/, "バージョン"],
   [/機体/, "端末"],
   [/窓(?!口)/, "Window"],
   [/(?<![約結拘収])束(?![縛ね])/, "バンドル"],
