@@ -14,7 +14,7 @@
 
 require "open3"
 
-TEXT = %w[.md .html .rb .rake .toml .js .mjs .ts .c .h .yml .yaml .txt].freeze
+TEXT = %w[.md .html .rb .rbs .rake .toml .js .mjs .ts .c .h .yml .yaml .txt].freeze
 SKIP = %r{\A(vendor|node_modules)/|(\A|/)doc/archive/|\Adoc/agent_workflow\.md\z|\Atools/wording_check\.rb\z}
 
 # A kind of build is a name and stays: ブラウザ版, ネイティブ版, 日本語版, "Linux 版".
