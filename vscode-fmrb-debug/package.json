@@ -59,7 +59,7 @@
               },
               "deviceName": {
                 "type": "string",
-                "description": "transport 'ble': device name, e.g. 'Family-mruby-c4823e' (see the 'BLE device name:' line in the boot log). Omit to scan for a single Family-mruby-* device."
+                "description": "transport 'ble': device name, e.g. 'Family-mruby-xxxxxx' (see the 'BLE device name:' line in the boot log). Omit to scan for a single Family-mruby-* device."
               },
               "app": {
                 "type": [
