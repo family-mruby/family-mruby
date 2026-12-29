@@ -141,10 +141,11 @@ jobs:
           rake build:esp32
           bash "$GITHUB_WORKSPACE/.github/scripts/stash-core-build.sh" build-atoms3r
 
-      # The CoreP4X speaks esp-hosted 2.x to its C6 add-on: the top-level
-      # CMakeLists.txt picks that line from FMRB_HW_TARGET and solves it into
-      # a lock of its own (dependencies.hosted2.lock), so the Tab5 build
-      # after it is solved as before. A fmruby-core from before the CoreP4X
+      # The CoreP4X speaks esp-hosted 2.x to its C6 add-on, as the Tab5 does
+      # to its C6 (up to 3.8.0 the Tab5 was on 1.x). The top-level
+      # CMakeLists.txt picks the line from FMRB_HW_TARGET and solves each
+      # board into a lock of its own, so neither build's versions reach the
+      # other. A fmruby-core from before the CoreP4X
       # (a version run again by hand) has no such board: skipped, and the
       # staging leaves it out.
       - name: Build fmruby-core (ESP32-P4 / CoreP4X)
@@ -167,6 +168,22 @@ jobs:
         run: |
           rake clean_all
           rake build:esp32
+
+      # The Tab5's second storage image, with the firmware for its C6 (fetched
+      # and checked against the SHA-256 in fmruby-core/config/c6_firmware.yml;
+      # another one stops the release). The rest of the firmware is the build
+      # above. A fmruby-core from before it (3.8.0 and earlier) has no such
+      # task: skipped, and the staging leaves the second kind out.
+      - name: Make the Tab5 storage with the C6 update
+        working-directory: fmruby-core
+        env:
+          FMRB_HW_TARGET: TAB5
+        run: |
+          if [[ ! -f rakelib/c6.rake ]]; then
+            echo "This fmruby-core has no C6 update to ship; not made"
+            exit 0
+          fi
+          rake c6:storage
 
       - name: Build fmruby-graphics-audio (ESP32 / WROVER)
         working-directory: fmruby-graphics-audio
@@ -199,6 +216,7 @@ jobs:
           cd installer
           FMRUBY_CORE_BUILD="$GITHUB_WORKSPACE/fmruby-core/build-s3" \
           FMRUBY_CORE_TAB5_BUILD="$GITHUB_WORKSPACE/fmruby-core/build" \
+          FMRUBY_CORE_TAB5_C6_STORAGE="$GITHUB_WORKSPACE/fmruby-core/build/storage_c6.bin" \
           FMRUBY_CORE_COREP4X_BUILD="$GITHUB_WORKSPACE/fmruby-core/build-corep4x" \
           FMRUBY_CORE_STICKS3_BUILD="$GITHUB_WORKSPACE/fmruby-core/build-sticks3" \
           FMRUBY_CORE_ATOMS3R_BUILD="$GITHUB_WORKSPACE/fmruby-core/build-atoms3r" \
