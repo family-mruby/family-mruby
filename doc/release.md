@@ -90,12 +90,12 @@ git tag -a <ver> -m "Family mruby <ver>" origin/main && git push origin <ver>   
 
 ### Tab5 の 2 種類 (C6 の更新付き・更新なし)
 
-Tab5 のファームは 3.8.0 の次のリリースから 2 種類。違うのは storage だけで、ビルドは 1 回。
+Tab5 のファームは 3.8.0 の次のリリースから 2 種類。`storage.bin` が異なり、ほかのファイルは共通。ビルドは 1 回。
 
 | 置き場 | 中身 |
 |---|---|
-| `firmware/<ver>/fmruby-core-tab5/` | 更新なし。今までと同じ形で、全部のファイルがある |
-| `firmware/<ver>/fmruby-core-tab5-c6/` | C6 の更新付き。`storage.bin` と `manifest.json` だけ。ほかの部分は `../fmruby-core-tab5/` を指す |
+| `firmware/<ver>/fmruby-core-tab5/` | 更新なし。全部のファイルを置く (3.8.0 までと同じ形) |
+| `firmware/<ver>/fmruby-core-tab5-c6/` | C6 の更新付き。`storage.bin` と `manifest.json` を置く。ほかのファイルは `../fmruby-core-tab5/` を参照する |
 
 - CI は Tab5 のビルドの後で fmruby-core の `rake c6:storage` を呼び、`build/storage_c6.bin` を
   `FMRUBY_CORE_TAB5_C6_STORAGE` で `stage-firmware.sh` に渡す。命令の無い fmruby-core (3.8.0 以前) では飛ばし、Web Installer のボタンは 1 つになる。
