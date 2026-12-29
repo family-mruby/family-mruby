@@ -166,7 +166,7 @@ picker:
       "request": "attach",
       "name": "fmrb: attach over BLE",
       "transport": "ble",
-      "deviceName": "Family-mruby-c4823e",
+      "deviceName": "Family-mruby-xxxxxx",
       "app": "Kamon"
     }
   ]
