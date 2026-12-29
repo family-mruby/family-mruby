@@ -1,6 +1,6 @@
 # リリースの手順
 
-> 状態: 完了 | 更新: 2026-12-03 | 版の番号の上げ方、タグで動くリリースの CI (Web Installer のファーム 5 つと Linux の .deb)、漢字変換の辞書の添付 (手元)、Web Studio・Web Console・副次の置き場の更新、公開の確認。3.0.0 (2026-11-07) の時点の手順。3.1.1 (2026-11-28) で、直しだけの版の扱い・回帰の範囲の選び方・リリースノートの書き方を足した。3.2.0 (2026-12-02) で、手元で確かめるビルドを CI が見ないものだけにした
+> 状態: 完了 | 更新: 2026-12-29 | 版の番号の上げ方、タグで動くリリースの CI (Web Installer のファーム 5 つと Linux の .deb)、漢字変換の辞書の添付 (手元)、Web Studio・Web Console・副次の置き場の更新、公開の確認。3.0.0 (2026-11-07) の時点の手順。3.1.1 (2026-11-28) で、直しだけの版の扱い・回帰の範囲の選び方・リリースノートの書き方を足した。3.2.0 (2026-12-02) で、手元で確かめるビルドを CI が見ないものだけにした
 
 Family mruby のリリースは、3 つのリポジトリ (直下の family-mruby・fmruby-core・
 fmruby-graphics-audio) にタグを打ち、直下のタグで CI を動かして公開する。
@@ -13,7 +13,7 @@ fmruby-graphics-audio) にタグを打ち、直下のタグで CI を動かし�
 |---|---|---|
 | Web Installer | family-mruby-installer リポジトリ (GitHub Pages) | 直下の `.github/workflows/release-installer.yml` |
 | ファーム: Retro | NARYAv3 の core (ESP32-S3) と WROVER (fmruby-graphics-audio) | 同上 |
-| ファーム: Modern | Tab5・CoreP4X (ESP32-P4) | 同上 |
+| ファーム: Modern | Tab5 (「C6 の更新付き」と「更新なし」の 2 種類)・CoreP4X (ESP32-P4) | 同上 |
 | ファーム: Headless | StickS3・AtomS3R (ESP32-S3) | 同上 |
 | Linux 版 | 直下のリポジトリの GitHub リリースに `.deb` (amd64・arm64) | 同上の linux-deb・github-release ジョブ |
 | 漢字変換の辞書 | 同じ GitHub リリースに `fmrb_kanji.dic` (標準 1 MB)・`fmrb_kanji_4m.dic` (大きい辞書 4 MB)・`fmrb_kanji_LICENSE.txt` | 手元の `rake kanji:dict_release` と `rake kanji:place` (2 の後で添付) |
@@ -87,6 +87,24 @@ git tag -a <ver> -m "Family mruby <ver>" origin/main && git push origin <ver>   
   (パッケージを作るイメージの中。arm64 はクロスコンパイルで、作る途中で arm64 の
   生成器を実行するので qemu を登録する)。配布物の検査 (`native:scan`) も通す。
 - github-release: 直下のリポジトリの GitHub リリースを作り、`.deb` を添付する。
+
+### Tab5 の 2 種類 (C6 の更新付き・更新なし)
+
+Tab5 のファームは 3.8.0 の次のリリースから 2 種類。違うのは storage だけで、ビルドは 1 回。
+
+| 置き場 | 中身 |
+|---|---|
+| `firmware/<ver>/fmruby-core-tab5/` | 更新なし。今までと同じ形で、全部のファイルがある |
+| `firmware/<ver>/fmruby-core-tab5-c6/` | C6 の更新付き。`storage.bin` と `manifest.json` だけ。ほかの部分は `../fmruby-core-tab5/` を指す |
+
+- CI は Tab5 のビルドの後で fmruby-core の `rake c6:storage` を呼び、`build/storage_c6.bin` を
+  `FMRUBY_CORE_TAB5_C6_STORAGE` で `stage-firmware.sh` に渡す。命令の無い fmruby-core (3.8.0 以前) では飛ばし、Web Installer のボタンは 1 つになる。
+- 無線チップ (C6) 用のファイルは外から取る。取得先・大きさ・SHA-256 は fmruby-core の `config/c6_firmware.yml` で固定していて、違うと
+  リリースの CI が止まる。配布元が消えていないかは、タグの前に手元のリリースのビルド (1 の 4、TAB5) の後で
+  `rm -rf tmp/c6_firmware && rake c6:storage` を流すと分かる。像の空きも出る (1 MB を切ると止まる)。
+- C6 用のファイルのバージョンを変えるときは、P4 側の esp-hosted (fmruby-core の `main/idf_component.yml`) と系統を合わせる。
+- 切り替えのリリースのノートの Before you update に書くこと: これまでの Tab5 は「C6 の更新付き」を選ぶこと、書き込むと /home が消えること、
+  C6 を更新した後は 3.8.0 以前に戻すと WiFi と Bluetooth が使えないこと。利用者向けの手順は fmruby-core/doc/reference/c6_update.md。
 
 ### 漢字変換の辞書を添付する (CI の後)
 
@@ -171,6 +189,8 @@ GitHub のリリースの本文と、サイトの `docs/releases.md`・`releases
 
 - installer: 公開のページ (GitHub Pages の組み立てが終わってから) で、新しい版の
   各 `manifest.json` が 200、既定の版が新しいもの。
+  Tab5 の欄にボタンが 2 つ出て、`fmruby-core-tab5-c6/manifest.json` の `parts` の指すファイル
+  (`../fmruby-core-tab5/` の物も) が全部 200。3.8.0 を選ぶとボタンは 1 つ。
 - GitHub リリース: `.deb` が添付され、`dpkg-deb -f` の Version が新しい版。
   辞書の 3 つ (辞書 2 つと LICENSE) も添付され、落とした辞書をそれぞれ
   `rake kanji:check FILE=<落とした .dic>` (fmruby-core で) が ok と言い、sha256 がノートの値と同じ。
@@ -186,4 +206,5 @@ GitHub のリリースの本文と、サイトの `docs/releases.md`・`releases
 - fmruby-core/doc/regression/usage.md (リリースの前の試験)
 - fmruby-core/doc/regression/report/ci_develop_20261107.md (CI だけで出た 3 つ)
 - fmruby-core/doc/headless_s3/report/welcome_app.md (Headless の端末の起動アプリ)
+- fmruby-core/doc/reference/c6_update.md (Tab5 の C6 の更新と、戻し方)
 - fmruby-core/doc/kanji_input/report/k5.md (辞書の配り方と置き方)
