@@ -222,6 +222,9 @@ GitHub のリリースの本文と、サイトの `docs/releases.md`・`releases
   ダウンロードして `.html` に改名すると起動し、画面の下の Source のリンクが開く。
 - Web Console: 公開の `index.html` が fmruby-core の main の `tools/web/index.html`
   (favicon の 1 行を足したもの) と同じ。
+- 3 つのリポジトリ (直下・fmruby-core・graphics-audio) で、公開側の develop と main が同じコミットを指す。
+  `git fetch && git rev-list --left-right --count origin/develop...origin/main` が `0	0`
+  (直下では 3.5.3 から 3.9.0 まで main だけに push していて、develop が 26 コミット遅れた)。
 - 実機に書き込んで、バージョン (core と GA) とブートの要約 (crash 0) を確認する。
 
 ## 関連
