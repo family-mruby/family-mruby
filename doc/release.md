@@ -1,6 +1,6 @@
 # リリースの手順
 
-> 状態: 完了 | 更新: 2026-12-29 | バージョンの上げ方、タグで動くリリースの CI (Web Installer のファーム 5 つと Linux の .deb)、漢字変換の辞書の添付 (手元)、Web Studio・Web Console・副次の置き場の更新、公開の確認。3.0.0 (2026-11-07) の時点の手順。3.1.1 (2026-11-28) で、不具合の修正だけのリリースの扱い・回帰の範囲の選び方・リリースノートの書き方を足した。3.2.0 (2026-12-02) で、手元で確認するビルドを CI が見ないものに絞った
+> 状態: 完了 | 更新: 2026-12-31 | バージョンの上げ方、タグで動くリリースの CI (Web Installer のファーム 5 つと Linux の .deb)、漢字変換の辞書の添付 (手元)、Web Studio・Web Console・副次の置き場の更新、公開の確認。3.0.0 (2026-11-07) の時点の手順。3.1.1 (2026-11-28) で、不具合の修正だけのリリースの扱い・回帰の範囲の選び方・リリースノートの書き方を足した。3.2.0 (2026-12-02) で、手元で確認するビルドを CI が見ないものに絞った。3.9.0 の後 (2026-12-31) に、起動する PNG の作り直しを足した
 
 Family mruby のリリースは、3 つのリポジトリ (直下の family-mruby・fmruby-core・
 fmruby-graphics-audio) にタグを打ち、直下のタグで CI を動かして公開する。
@@ -19,6 +19,7 @@ fmruby-graphics-audio) にタグを打ち、直下のタグで CI を動かし�
 | 漢字変換の辞書 | 同じ GitHub リリースに `fmrb_kanji.dic` (標準 1 MB)・`fmrb_kanji_4m.dic` (大きい辞書 4 MB)・`fmrb_kanji_LICENSE.txt` | 手元の `rake kanji:dict_release` と `rake kanji:place` (2 の後で添付) |
 | Web Studio (ブラウザ版) | サイトのリポジトリ family-mruby.github.io の `docs/studio/` | 手元の `rake wasm:site` |
 | Web Studio (副次) | 自前の nginx | 手元の `rake wasm:deploy` |
+| 起動する PNG | サイトの `docs/png/family_mruby.png` | 手元の `rake edge:png` |
 | Web Console | サイトの `docs/console/` | サイトの公開の CI が fmruby-core の **main** の `tools/web` を取り込む |
 
 ## 1. 準備
@@ -156,6 +157,26 @@ FMRB_WEB_DEST=<host>:<dir>/ rake wasm:deploy  # 副次の nginx (置き先はこ
   gitignore、develop のものは `docs/console-dev/`)。fmruby-core の main をリリースに
   進めたあと、サイトを 1 回公開すると反映される (Studio の push で公開される)。
 
+### 起動する PNG
+
+拡張子を `.html` に変えてブラウザで開くと起動する PNG (fmruby-core/doc/cloudflare/report/png.md)。
+**リリースのたびに作り直す**。fmruby-core の main を push した後に、そのコミットの、変更のない作業ツリーで作る。
+
+```
+cd fmruby-core
+git fetch && git status -sb                  # origin/main と同じコミットで、未コミットの変更がない
+source ~/emsdk/emsdk_env.sh
+rake edge:mruby && rake edge:png
+rake edge:worker:test                        # edge は regress と CI の対象に入っていない
+cp edge/build/family_mruby.png <family-mruby.github.io の checkout>/docs/png/
+# サイトのリポジトリで docs/png をコミットして push (Web Studio と一緒でよい)
+```
+
+- 起動した画面の Source は、作ったときの HEAD を指す。GPL-3.0 なので、公開されていないコミットで作った物は置かない。
+- サイトに置く前に、`edge/build/family_mruby.html` をブラウザで開き、デスクトップが起動することを確認する。
+- 大きさが変わったら、サイトの `docs/getting_started/png.md`・`png.ja.md` のボタンの表記 (5.5 MB) を直す。
+  使えるもの (音など) や確認したブラウザが変わったときも直す。
+
 ### クラスリファレンス (sig から作るページ)
 
 サイトの「Class Reference」(`docs/api/reference/`) は fmruby-core の `sig/*.rbs` からツールで作る。手で直さない。
@@ -197,6 +218,8 @@ GitHub のリリースの本文と、サイトの `docs/releases.md`・`releases
 - Web Studio: 公開の `core_web.wasm` が手元の `wasm/build/dist/` のものとバイト単位で
   同じ。中にバージョンの文字列がある。副次の nginx も同じ方法で確認し、COOP/COEP の
   ヘッダも見る。
+- 起動する PNG: 公開の `/png/family_mruby.png` が手元の `edge/build/family_mruby.png` とバイト単位で同じ。
+  ダウンロードして `.html` に改名すると起動し、画面の下の Source のリンクが開く。
 - Web Console: 公開の `index.html` が fmruby-core の main の `tools/web/index.html`
   (favicon の 1 行を足したもの) と同じ。
 - 実機に書き込んで、バージョン (core と GA) とブートの要約 (crash 0) を確認する。
@@ -207,4 +230,5 @@ GitHub のリリースの本文と、サイトの `docs/releases.md`・`releases
 - fmruby-core/doc/regression/report/ci_develop_20261107.md (CI だけで出た 3 つ)
 - fmruby-core/doc/headless_s3/report/welcome_app.md (Headless の端末の起動アプリ)
 - fmruby-core/doc/reference/c6_update.md (Tab5 の C6 の更新と、戻し方)
+- fmruby-core/doc/cloudflare/report/png.md (起動する PNG の仕組みと確認)
 - fmruby-core/doc/kanji_input/report/k5.md (辞書の配り方と置き方)
