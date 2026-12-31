@@ -146,12 +146,15 @@ Docker Desktop が qemu を登録しているので、手元で通っても CI �
 
 ```
 source ~/emsdk/emsdk_env.sh
+rake edge:mruby && rake edge:png            # Studio の「App as HTML」が使うテンプレート。下の「起動する PNG」と同じ物
 rake spinel:gen && rake wasm:mruby          # wasm のビルドは Spinel の C と libmruby を作り直さない
 rake wasm:site FMRB_SITE_DIR=<family-mruby.github.io の checkout>
 # サイトのリポジトリで docs/studio をコミットして push (先に fetch して遅れを確認する)
 FMRB_WEB_DEST=<host>:<dir>/ rake wasm:deploy  # 副次の nginx (置き先はここに書かない)
 ```
 
+- `wasm:site` と `wasm:deploy` は、`edge/build/family_mruby.png` が今の HEAD で作った物でないと止まる
+  (fmruby-core/doc/html_export/report/p2.md)。fmruby-core の main を push した後に、変更のない作業ツリーで作る。
 - Web Console はサイトの公開の CI (deploy.yml) が、公開のたびに fmruby-core の
   main の `tools/web` を `scripts/sync-console.sh` で取り込む (`docs/console/` は
   gitignore、develop のものは `docs/console-dev/`)。fmruby-core の main をリリースに
@@ -166,7 +169,8 @@ FMRB_WEB_DEST=<host>:<dir>/ rake wasm:deploy  # 副次の nginx (置き先はこ
 cd fmruby-core
 git fetch && git status -sb                  # origin/main と同じコミットで、未コミットの変更がない
 source ~/emsdk/emsdk_env.sh
-rake edge:mruby && rake edge:png
+rake edge:mruby && rake edge:png             # 3 章の初めに作っていれば要らない
+rake edge:html_test
 rake edge:worker:test                        # edge は regress と CI の対象に入っていない
 cp edge/build/family_mruby.png <family-mruby.github.io の checkout>/docs/png/
 # サイトのリポジトリで docs/png をコミットして push (Web Studio と一緒でよい)
@@ -218,6 +222,8 @@ GitHub のリリースの本文と、サイトの `docs/releases.md`・`releases
 - Web Studio: 公開の `core_web.wasm` が手元の `wasm/build/dist/` のものとバイト単位で
   同じ。中にバージョンの文字列がある。副次の nginx も同じ方法で確認し、COOP/COEP の
   ヘッダも見る。
+- Web Studio の「App as HTML」: 公開の `/studio/family_mruby.png` が `/png/family_mruby.png` とバイト単位で同じ。
+  アプリを 1 つ書き出し、できた HTML をブラウザで開くと始まる。
 - 起動する PNG: 公開の `/png/family_mruby.png` が手元の `edge/build/family_mruby.png` とバイト単位で同じ。
   ダウンロードして `.html` に改名すると起動し、画面の下の Source のリンクが開く。
 - Web Console: 公開の `index.html` が fmruby-core の main の `tools/web/index.html`
